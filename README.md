@@ -6,7 +6,7 @@ Free, with no account, tracking or ads.
 
 **Website:** https://shlokamdar.github.io/tidelist/
 
-**[Download for Windows](https://github.com/shlokamdar/tidelist/releases/download/v2.1.4/Tidelist-2.1.4-windows.zip)** (Windows 10 or 11, 64-bit)
+**[Download for Windows](https://github.com/shlokamdar/tidelist/releases/download/v2.3.0/Tidelist-2.3.0-windows.zip)** (Windows 10 or 11, 64-bit)
 
 [![Number of downloads](https://img.shields.io/github/downloads/shlokamdar/tidelist/total?label=downloads&color=9CBDEB)](https://github.com/shlokamdar/tidelist/releases)
 
