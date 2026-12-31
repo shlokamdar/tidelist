@@ -100,6 +100,14 @@ function createKeeper(api, card) {
     if (isBehind(me, icons)) api.put(me, HWND_TOPMOST);
   }
 
+  // Behind every app, but never behind the desktop itself.
+  function sendBack(me, icons) {
+    api.put(me, HWND_BOTTOM);
+    if (!icons || !isBehind(me, icons)) return;
+    const next = api.inFront(icons);
+    if (next && !api.topmost(next)) api.put(me, next);
+  }
+
   function look() {
     const me = card();
     if (!me) { lifted = false; return; }
@@ -108,8 +116,10 @@ function createKeeper(api, card) {
     const busy = !!icons && appInFront(me, icons);
     note(me, icons, covered, busy);
     if (lifted && (busy || !icons)) {
-      api.put(me, HWND_BOTTOM);
+      sendBack(me, icons);
       lifted = false;
+    } else if (covered && busy) {
+      sendBack(me, icons);
     } else if (covered && !busy) {
       lift(me, icons);
       lifted = true;
@@ -134,7 +144,7 @@ function createKeeper(api, card) {
     // Called when the cards get or lose focus, or appear.
     settle() {
       const me = card();
-      if (me && !lifted) api.put(me, HWND_BOTTOM);
+      if (me && !lifted) sendBack(me, desktop());
       look();
     },
     report: () => history.map((e) => e.line).join('\n')

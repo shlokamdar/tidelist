@@ -240,6 +240,7 @@ function fakeWindows(iconsIn) {
     openApp(h, host) { icons = host; if (host === 20) { stack = stack.filter((x) => x !== 20); stack.push(20); } else { stack = stack.filter((x) => x !== 21); stack.splice(-1, 0, 21); } raise(h); front = h; },
     click(h) { front = h; },
     refuse(h) { refuse = h; },
+    sink(h) { stack = stack.filter((x) => x !== h); stack.push(h); },
     inFrontOf: (a, b) => stack.indexOf(a) < stack.indexOf(b),
     puts: () => puts
   };
@@ -317,4 +318,21 @@ test('subtasks survive export and import, and files from version 2.0 still open'
   assert.equal(b.importText(a.exportText()).added, 1);
   const got = (await b.listOpenTasks())[0];
   assert.deepEqual([got.title, got.due, got.steps.map((s) => s.title)], ['Old', null, ['One']]);
+});
+
+test('the cards stay in front of the wallpaper even where "the back" is behind it', () => {
+  const { createKeeper } = require('../src/desktop');
+  const f = fakeWindows(20);
+  const put = f.api.put;
+  f.api.put = (h, after) => { const ok = put(h, after); if (after === 1) f.sink(h); return ok; };
+  const keeper = createKeeper(f.api, () => 30);
+  keeper.settle();
+  assert.ok(f.inFrontOf(30, 20) && f.inFrontOf(40, 30));
+  f.showDesktop(20);
+  keeper.look();
+  assert.ok(f.inFrontOf(30, 20));
+  f.openApp(40, 20);
+  keeper.look();
+  keeper.look();
+  assert.ok(f.inFrontOf(30, 20) && f.inFrontOf(40, 30));
 });
