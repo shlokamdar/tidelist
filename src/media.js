@@ -39,7 +39,13 @@ function createMedia({ helper, onChange }) {
 
   function run() {
     let text = '';
-    const mine = spawn(helper, [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    let mine;
+    try {
+      mine = spawn(helper, [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    } catch { // some failures are thrown at once; the other cards must not notice
+      retry = setTimeout(run, RETRY_MS);
+      return;
+    }
     child = mine;
     mine.stdin.on('error', () => {});
     mine.stdout.setEncoding('utf8');

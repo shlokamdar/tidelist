@@ -191,3 +191,11 @@ test('countdown: leap day birthdays and year ends', () => {
   assert.equal(daysLeft({ date: '2000-12-31', yearly: true }, '2026-12-31'), 0);
   assert.deepEqual([-1, 0, 1, 40, -9].map(countLabel), ['Yesterday', 'Today', 'Tomorrow', '40 days', '9 days ago']);
 });
+
+test('now playing: a helper that cannot start does not stop the app', () => {
+  const { createMedia } = require('../src/media');
+  const media = createMedia({ helper: `${__filename}/not-a-folder/helper.exe`, onChange() {} });
+  media.start();
+  assert.deepEqual(media.view(), { song: null });
+  media.stop();
+});

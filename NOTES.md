@@ -5,8 +5,9 @@
 - [x] Stage 2: card system and look
 - [x] Stage 3: the cards (Today, Deadlines, Moon, Now playing, Countdown, Quick note)
 - [x] Stage 4: start screen and "Open Tidelist" window
-- [ ] Safe to share: check code and history for private details
-- [ ] Final test, package, and the Windows checks below
+- [x] Safe to share: check code and history for private details
+- [x] Final test on Linux, and package
+- [ ] The Windows checks below
 
 ## Windows checks still to do
 The app was built on a Linux cloud machine, so these have **not** been seen working on Windows. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`

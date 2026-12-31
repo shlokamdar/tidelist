@@ -69,8 +69,8 @@ async function start() {
   client = createClient({ fetch: (url, options) => net.fetch(url, options), getKey: () => key, getSource: () => settings.dataSourceId });
   local = createLocal(app.getPath('userData'));
   if (settings.setupDone === undefined) {
-    // From before other storage existed: a working Notion connection stays as it is.
-    const before = connected();
+    // From before other storage existed: a Notion list stays as it is.
+    const before = !!settings.dataSourceId; // even if the key cannot be read right now
     Object.assign(settings, { setupDone: before, storage: before ? 'notion' : 'laptop' });
     // Version 1.1 had music and the moon in one card. Now they are two.
     const on = settings.musicAndMoon !== false;
