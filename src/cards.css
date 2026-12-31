@@ -72,14 +72,14 @@
 .banner .link { margin-left: 6px; }
 
 .media { display: flex; align-items: center; gap: 16px; padding-top: 22px; }
-:is(#moon, #playing, #timer) .body { padding-bottom: 22px; }
+:is(#moon, #playing, #timer, #pet) .body { padding-bottom: 22px; }
 .untitled .media { padding-top: 12px; }
 .compact .media { padding-top: 14px; }
 .compact.untitled .media { padding-top: 4px; }
-:is(#moon, #playing, #timer).compact .body { padding-bottom: 14px; }
+:is(#moon, #playing, #timer, #pet).compact .body { padding-bottom: 14px; }
 .art { width: 72px; height: 72px; flex: none; }
 .art canvas, .art svg { display: block; width: 72px; height: 72px; border-radius: 12px; }
-:is(#moon, #playing, #timer) svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:is(#moon, #playing, #timer, #pet) svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #no-art { border: 1px solid var(--line); }
 .details { flex: 1; min-width: 0; }
 .line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -173,4 +173,19 @@
 #timer-ring { stroke-width: 2.5; }
 #timer .controls { margin: 0 -6px 0 0; }
 
-@media (prefers-reduced-motion: reduce) { .bar { animation: none; } }
+.card #pet-animal { flex: none; border-radius: 50%; }
+#pet .eyes { fill: var(--accent); stroke: none; transform-box: fill-box; transform-origin: center; }
+#pet .media { min-height: 92px; }
+#pet.compact .media { min-height: 78px; }
+#pet .details { min-height: 70px; display: flex; flex-direction: column; justify-content: center; }
+#pet-first:not(.line) { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
+.pet-buttons { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-size: 14px; line-height: 22px; }
+.card #pet-done { padding: 0 12px; border-radius: 7px; background: var(--accent); color: var(--onAccent); font-weight: 600; }
+.hop { animation: hop .7s ease-in-out; }
+.call { animation: call .9s ease-in-out 2; }
+.blink .eyes { animation: blink .25s ease-in-out; }
+@keyframes hop { 30% { transform: translateY(-5px); } 60% { transform: translateY(1px); } }
+@keyframes call { 20%, 60% { transform: translateY(-3px) rotate(-8deg); } 40%, 80% { transform: translateY(-3px) rotate(8deg); } }
+@keyframes blink { 50% { transform: scaleY(.1); } }
+
+@media (prefers-reduced-motion: reduce) { .bar, .hop, .call, .blink .eyes { animation: none; } }

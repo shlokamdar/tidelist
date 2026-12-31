@@ -239,6 +239,7 @@ function drawPreview() {
     look: state.look, cards, ...state.room,
     data: {
       today: state.today, moon: state.moon, note: { text: 'Books to return', version: 0 },
+      pet: { now: null, next: { text: 'Drink water', at: Date.now() + 24 * 60000 } },
       timer: { phase: 'work', running: false, started: false, left: minutes * 60000, total: minutes * 60000 },
       playing: { song: { title: 'A song', artist: 'An artist', playing: true, prev: true, toggle: true, next: true, art: null, artId: 0 } },
       tasks: {
@@ -300,6 +301,7 @@ function cardOptions(card, meta) {
     ...Object.entries(meta.options).map(([name, option]) => {
       const set = (v) => { card.options[name] = v; saveCards(); };
       if (option.dates) return dates(card, option, name);
+      if (option.reminders) return reminders(card, option, name);
       if (option.zones) return zones(card, option, name);
       if (option.toggle) return check(option.label, card.options[name], set);
       return segmented(`${id}-${name}`, option.label, option.choices, card.options[name], set);
@@ -308,6 +310,25 @@ function cardOptions(card, meta) {
     h('label.field', {}, h('span', {}, 'Title'), title),
     check('Hide the title', card.hideTitle, (v) => { card.hideTitle = v; saveCards(); }),
     h('fieldset.segmented', {}, h('legend', {}, 'Colour'), colours(`${id}-colour`, card.colour, (c) => { card.colour = c; saveCards(); }, 'Match theme')));
+}
+
+const EVERY = [[10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours']];
+function reminders(card, option, name) {
+  const rows = card.options[name].map((r) => ({ ...r }));
+  while (rows.length < option.reminders) rows.push({ text: '', every: 30 });
+  const keep = () => {
+    card.options[name] = rows.filter((r) => r.text.trim()).map((r) => ({ ...r }));
+    saveCards();
+  };
+  return h('fieldset.dates', {}, h('legend', {}, option.label), ...rows.map((r, i) => {
+    const text = h('input', { type: 'text', value: r.text, maxLength: 80, placeholder: 'Remind me to', 'aria-label': `Reminder ${i + 1}` });
+    text.oninput = () => { r.text = text.value; };
+    text.onchange = keep; // not on every key, as each change starts it again
+    const every = h('select', { 'aria-label': `How often ${i + 1}` }, EVERY.map(([v, label]) => h('option', { value: v }, `Every ${label}`)));
+    every.value = r.every;
+    every.onchange = () => { r.every = Number(every.value); keep(); };
+    return h('div.reminder-row', {}, text, every, button('Clear', () => { r.text = text.value = ''; keep(); }, 'link', { 'aria-label': `Clear reminder ${i + 1}` }));
+  }));
 }
 
 let cityList = null;

@@ -101,4 +101,5 @@ textarea { font: 14px/21px "Segoe UI", system-ui, sans-serif; color: var(--text)
 .dates select { max-width: 320px; }
 .dates legend { margin-bottom: 6px; }
 .date-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto auto; gap: 10px; align-items: center; font-size: 14px; }
+.reminder-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 10px; align-items: center; font-size: 14px; }
 .date-row .check { gap: 6px; }

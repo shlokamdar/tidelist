@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isRealDay } = require('./dates');
 
-const ORDER = ['today', 'deadlines', 'moon', 'playing', 'countdown', 'note', 'week', 'clock', 'timer'];
+const ORDER = ['today', 'deadlines', 'moon', 'playing', 'countdown', 'note', 'week', 'clock', 'timer', 'pet'];
 const folder = path.join(__dirname, 'cards');
 const CARDS = new Map(fs.readdirSync(folder).filter((f) => f.endsWith('.js')).map((f) => require(path.join(folder, f))).map((c) => [c.id, c]));
 const IDS = [...ORDER, ...[...CARDS.keys()].filter((id) => !ORDER.includes(id))];
@@ -31,6 +31,12 @@ function cleanLook(raw) {
 function cleanOption(option, value) {
   if (option.choices) return oneOf(value, option.choices.map(([v]) => v), option.value);
   if (option.toggle) return typeof value === 'boolean' ? value : option.value;
+  if (option.reminders) {
+    return (Array.isArray(value) ? value : option.value)
+      .filter((x) => typeof x?.text === 'string' && x.text.trim() && Number.isInteger(x.every) && x.every >= 1 && x.every <= 1440)
+      .slice(0, option.reminders)
+      .map((x) => ({ text: x.text.trim().slice(0, 80), every: x.every }));
+  }
   if (option.zones) {
     return (Array.isArray(value) ? value : [])
       .filter((x) => typeof x?.name === 'string' && x.name.trim() && CARDS.get('clock').isZone(x.zone))

@@ -179,7 +179,7 @@ test('settings: anything odd in the file falls back to something safe', () => {
   assert.deepEqual(cleanLook('nonsense'), DEFAULT_LOOK);
   assert.deepEqual(cleanLook({ transparency: 400, corners: -3, colour: 'url(x)', columns: 9 }), { ...DEFAULT_LOOK, transparency: 100, corners: 0 });
   const cards = cleanCards([{ id: 'note', on: true }, { id: 'evil' }, { id: 'note' }, null, { id: 'countdown', options: { items: [{ name: 'a', date: '2027-02-30' }, ...Array(5).fill({ name: 'b', date: '2027-02-10' })] } }]);
-  assert.deepEqual(cards.map((c) => c.id), ['note', 'countdown', 'today', 'deadlines', 'moon', 'playing', 'week', 'clock', 'timer']);
+  assert.deepEqual(cards.map((c) => c.id), ['note', 'countdown', 'today', 'deadlines', 'moon', 'playing', 'week', 'clock', 'timer', 'pet']);
   assert.equal(cards[1].options.items.length, 3);
 });
 
@@ -462,4 +462,58 @@ test('icon prompt uses the palette, the folders and the background; the website 
   for (const part of ['set of 2 icons', 'Theme: sea animals', '1. Documents\n2. Music', '#9CBDEB', '#A6B4C5', '#ECEEF1', '#182534', 'fully transparent']) assert.ok(text.includes(part), part);
   assert.ok(iconPrompt(palette('#F3E9DB', 'auto', 0), { tile: true }).includes('rounded square in #F3E9DB'));
   for (const f of ['colour.js', 'icons.js']) assert.equal(fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), fs.readFileSync(path.join(__dirname, '../src', f), 'utf8'), `copy src/${f} to docs/`);
+});
+
+test('the pet reminds on time, waits while you are away, and starts again after Done, Later or sleep', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const { createReminders } = require('../src/reminders');
+  let list = [{ text: 'Look away', every: 30 }, { text: 'Drink water', every: 60 }];
+  let idle = 0;
+  const said = [];
+  const pet = createReminders({ list: () => list, idleSeconds: () => idle, onChange: () => {}, onDue: (texts) => said.push(texts.join('+')) });
+  const minutes = (n) => { for (let i = 0; i < n * 12; i++) t.mock.timers.tick(5000); };
+  pet.start();
+  minutes(29);
+  assert.deepEqual(said, []);
+  assert.equal(pet.view().next.text, 'Look away');
+  minutes(1);
+  assert.deepEqual(said, ['Look away']);
+  assert.equal(pet.view().now, 'Look away');
+  pet.press('done');
+  assert.equal(pet.view().now, null);
+  minutes(30); // both at once: one message
+  assert.equal(said.length, 2);
+  assert.deepEqual(said[1].split('+').sort(), ['Drink water', 'Look away']);
+  pet.press('later');
+  assert.ok(pet.view().now, 'the other one is still waiting');
+  pet.press('done');
+  minutes(5);
+  assert.equal(said.length, 3);
+  pet.press('done');
+  idle = 600;
+  minutes(90);
+  assert.equal(said.length, 3, 'nobody there');
+  idle = 0;
+  minutes(1);
+  assert.equal(said.length, 4, 'back again');
+  pet.press('done'); pet.press('done');
+  t.mock.timers.setTime(Date.now() + 8 * 3600000); // asleep overnight
+  minutes(1);
+  assert.equal(said.length, 4, 'no pile-up after sleep');
+  list = [{ text: 'Stretch', every: 10 }];
+  assert.equal(pet.view().next.text, 'Stretch');
+  list = [];
+  assert.deepEqual(pet.view(), { now: null, next: null });
+  pet.stop();
+});
+
+test('reminder settings are cleaned, and an empty list stays empty', () => {
+  const { cleanCards } = require('../src/settings');
+  const pet = (reminders) => cleanCards([{ id: 'pet', options: { reminders } }])[0].options.reminders;
+  assert.deepEqual(pet(undefined).map((r) => r.every), [30, 60]);
+  assert.deepEqual(pet([]), []);
+  assert.deepEqual(pet([{ text: ' Stretch ', every: 45 }, { text: '', every: 5 }, { text: 'x', every: 0 }, { text: 'y', every: '30' }]), [{ text: 'Stretch', every: 45 }]);
+  const { untilText } = require('../src/cards/pet');
+  assert.equal(untilText(90 * 60000, 0), 'in 1 h 30 min');
+  assert.equal(untilText(1000, 0), 'in 1 min');
 });

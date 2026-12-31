@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` (up to 7) run one part each, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (up to 8) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -917,7 +917,7 @@ test('first launch: three steps with a live preview, then the widget appears', a
   assert.ok(/do not sync/.test(await p.textContent('#content')));
   await p.click('#continue');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#card-list li')].map((l) => [l.dataset.card, l.querySelector('input').checked])),
-    [['today', true], ['deadlines', true], ['moon', true], ['playing', false], ['countdown', false], ['note', false], ['week', false], ['clock', false], ['timer', false]]);
+    [['today', true], ['deadlines', true], ['moon', true], ['playing', false], ['countdown', false], ['note', false], ['week', false], ['clock', false], ['timer', false], ['pet', false]]);
   await p.click('[data-card="countdown"] input');
   await p.click('[data-card="moon"] input');
   await shot(p, '50-step-cards');
@@ -1093,6 +1093,38 @@ test('subtasks are copied when switching from Notion to the laptop', async () =>
   await s.panel.click('#copy');
   await until(() => laptopTasks().some((t) => t.title === 'Sample: answer emails'), 'copied');
   assert.deepEqual(laptopTasks().find((t) => t.title === 'Sample: answer emails').steps.map((x) => [x.title, x.done]), [['Second', true]]);
+  await s.app.close();
+});
+
+half = 8;
+test('pet: choose an animal, set a reminder, and answer it', async () => {
+  s = await launchBare();
+  await until(() => s.panel, 'start window');
+  await finishSetup();
+  const p = await openPanel('cards');
+  await p.click('[data-card="pet"] .card-row input');
+  await until(() => visible('pet'), 'pet');
+  assert.equal(await s.page.textContent('#pet-second'), 'Look away from the screen');
+  await p.click('[data-card="pet"] .link');
+  await pick(p, 'pet-pet', 'octopus');
+  await until(async () => (await s.page.locator('#pet .eyes circle').count()) === 2, 'octopus');
+  await p.fill('[aria-label="Reminder 3"]', 'Stretch <b>now</b>');
+  await p.selectOption('[aria-label="How often 3"]', '10');
+  await until(async () => (await s.page.textContent('#pet-second')) === 'Stretch <b>now</b>', 'soonest is shown');
+  assert.equal(await s.page.textContent('#pet-third'), 'in 10 min');
+  await p.locator('[data-card="pet"] .options').screenshot({ path: path.join(out, '47-pet-options.png') });
+  // Eleven minutes pass in the app, a minute at a time so it does not look like sleep.
+  await s.app.evaluate(({ powerMonitor }) => { powerMonitor.getSystemIdleTime = () => 0; const real = Date.now; let n = 0; globalThis.realNow = real; Date.now = () => real() + Math.min(n, 11) * 60000; globalThis.stepper = setInterval(() => { n++; }, 5000); });
+  for (let i = 0; i < 70 && !(await s.page.isVisible('#pet-done')); i++) await sleep(1000);
+  assert.equal(await s.page.textContent('#pet-first'), 'Stretch <b>now</b>');
+  await fits();
+  await s.page.locator('#pet').screenshot({ path: path.join(out, '47-pet-calls.png') });
+  await s.page.click('#pet-done');
+  await until(async () => !(await s.page.isVisible('#pet-done')), 'answered');
+  await s.app.evaluate(() => { clearInterval(globalThis.stepper); Date.now = globalThis.realNow; });
+  await p.click('[data-card="pet"] .link');
+  await p.click('[data-card="pet"] .card-row input');
+  await until(async () => !(await visible('pet')), 'off');
   await s.app.close();
 });
 
