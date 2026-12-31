@@ -417,6 +417,11 @@ function registerIpc() {
   handle('import-tasks', importTasks);
   handle('restore-backup', restoreBackup);
   handle('finish-setup', finishSetup);
+  handle('edit-task', (id, change) => (model() ? model().edit(String(id), change || {}) : off));
+  handle('open-steps', (id) => (model() ? model().openSteps(String(id)) : off));
+  handle('add-step', (id, title) => (model() ? model().addStep(String(id), title) : off));
+  handle('set-step', (id, stepId, done) => (model() ? model().setStep(String(id), String(stepId), done === true) : off));
+  handle('remove-step', (id, stepId) => (model() ? model().removeStep(String(id), String(stepId)) : off));
   handle('undo', (id) => (model() ? model().undo(String(id)) : off));
 }
 

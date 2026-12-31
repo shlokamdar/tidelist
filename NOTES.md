@@ -13,7 +13,7 @@
 The app was built on a Linux cloud machine, so these need checking on Windows. Seen working on the owner's laptop so far: the `.exe` starts, the cards sit at the top right with real tasks, the moon is right, and Now playing shows a real song with its art. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`
 1. The `.exe` starts and shows the three-step start screen.
 2. The cards stay behind other windows, also after a click, and are not in the taskbar or Alt+Tab.
-3. **Win+D: not confirmed.** The app makes the Windows desktop the owner of its window, which should keep it visible. If it disappears, tray > Show brings it back.
+3. **Win+D: fixed in 2.1.0, but only tested in a simulation.** Version 2.0 made the desktop the owner of its window, which did not work on the owner's laptop. Now the app checks a few times a second whether the desktop covers the cards, and lifts them just in front of it until an app is used again (`src/desktop.js`).
 4. At 100% transparency, boxes and buttons still react to clicks.
 5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session reads the song correctly; the buttons are not confirmed.
 6. Export, Import and Restore open normal Windows dialogs.
@@ -42,6 +42,8 @@ The app was built on a Linux cloud machine, so these need checking on Windows. S
 - The moon is worked out for right now, not for a fixed hour tonight. A quarter's name (such as "Last quarter") is used within 12 hours of the exact moment.
 - `Area` is not set for tasks added from the widget, but it is kept when tasks are copied, exported or imported.
 - People who already used version 1 keep Notion, their old data folder (`Notion Desk Widget`), and music and moon as two cards. The music card hides when nothing plays, like before.
+- Subtasks: on the laptop they are part of the task. In Notion they are to-do blocks at the top level of the task's page, which needs no extra column. They are read in the background, one page at a time, only when a page changed.
+- Editing sends Notion only what changed. Changing a date that had a time makes it a plain date.
 - Backups are the list as it was at the start of each day. Restoring first saves the current list, so it can be undone.
 - "Fully transparent" cards keep 1% of their colour, because Windows can let clicks fall through completely clear pixels.
 - If the cards are too tall for the screen, the gaps shrink first, then the lists, then a second column is used, then everything gets smaller.

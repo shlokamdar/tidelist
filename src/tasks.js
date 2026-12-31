@@ -40,6 +40,17 @@ function createTasks({ store, local, notion, settings, saveSettings, onChange })
     }
   }
 
+  // Subtasks come from what is already loaded, and are read only where unknown.
+  async function withSteps(list, kind) {
+    const saved = kind === 'notion' ? store.cache()?.steps || {} : {};
+    const result = [];
+    for (const t of list) {
+      const known = t.steps || model?.stepsOf(t.id) || saved[t.id]?.list;
+      result.push({ ...t, steps: known || await clientFor(kind).listSteps(t.id) });
+    }
+    return result;
+  }
+
   const missing = async (list, kind) => {
     const there = new Set((await clientFor(kind).listOpenTasks()).map(sameTask));
     return list.filter((t) => !there.has(sameTask(t)));
@@ -60,7 +71,8 @@ function createTasks({ store, local, notion, settings, saveSettings, onChange })
       const from = settings().storage;
       toCopy = [];
       if (kind === from) return { ok: true, copy: 0 };
-      const list = from ? await openTasks(from).catch(() => []) : [];
+      let list = from ? await openTasks(from).catch(() => []) : [];
+      list = await withSteps(list, from).catch(() => list);
       saveSettings({ storage: kind });
       if (running) await open();
       onChange();
@@ -75,7 +87,7 @@ function createTasks({ store, local, notion, settings, saveSettings, onChange })
       try {
         const list = await missing(toCopy, kind);
         for (const t of list) {
-          const fields = { title: t.title, due: t.due, type: t.type, area: t.area };
+          const fields = { title: t.title, due: t.due, type: t.type, area: t.area, steps: t.steps };
           try { await clientFor(kind).addTask(fields); } catch (err) {
             // A Notion list without an Area property still gets the task.
             if (err.kind !== 'schema' || !t.area) throw err;
@@ -94,7 +106,7 @@ function createTasks({ store, local, notion, settings, saveSettings, onChange })
 
     async exportText() {
       if (!isNotion()) return local.exportText();
-      return JSON.stringify({ app: 'tidelist', version: 1, tasks: await openTasks('notion') }, null, 1);
+      return JSON.stringify({ app: 'tidelist', version: 1, tasks: await withSteps(await openTasks('notion'), 'notion') }, null, 1);
     }
   };
 }

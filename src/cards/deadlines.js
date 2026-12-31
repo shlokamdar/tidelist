@@ -36,19 +36,26 @@
         if (result.ok) { form.reset(); toggle(false); } else say(result.message);
       };
 
+      let last = null;
+      const editor = createTaskEditor(ui, 'deadline', () => show());
       const row = (task) => h(`li.row${task.ticked ? '.ticked' : ''}`, {},
-        h('span.name', { title: task.title }, task.title),
+        editor.name(task),
+        editor.count(task),
         h(`span.when${task.ticked ? '' : task.coral ? '.coral' : task.soon ? '.soon' : ''}`, {}, task.ticked ? 'Done' : task.label));
 
       return {
         content: [form, list], aside: open, scroller: list,
         rows: () => 4, // so the cards below stay in view
-        update({ tasks }) {
-          if (!tasks) return;
-          if (tasks.loaded) ui.fill(list, tasks.deadlines.length ? tasks.deadlines.map(row) : [ui.messageRow('No deadlines')]);
-          else ui.fill(list, tasks.refreshing ? [170, 210].map(ui.loadingRow) : [ui.messageRow('Not loaded')]);
-        }
+        update({ tasks }) { last = tasks; show(); }
       };
+
+      function show() {
+        const tasks = last;
+        if (!tasks) return;
+        if (tasks.loaded) ui.fill(list, tasks.deadlines.length ? editor.rows(tasks.deadlines, row) : [ui.messageRow('No deadlines')]);
+        else ui.fill(list, tasks.refreshing ? [170, 210].map(ui.loadingRow) : [ui.messageRow('Not loaded')]);
+        ui.layout();
+      }
     }
   };
   if (typeof module === 'object') module.exports = card; else registerCard(card);

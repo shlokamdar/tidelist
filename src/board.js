@@ -33,6 +33,7 @@ function createBoard(root, { api, onSize = () => {} }) {
 
   const ui = {
     h, svg, api,
+    today: () => view.data.today,
     layout() { if (!queued) { queued = true; queueMicrotask(() => { queued = false; layout(); }); } },
     messageRow: (text) => h('li.row.quiet', {}, h('span.name', {}, text)),
     loadingRow(width) { const bar = h('div.bar'); bar.style.width = `${width}px`; return h('li.row', {}, bar); },
@@ -109,7 +110,7 @@ function createBoard(root, { api, onSize = () => {} }) {
 
   // Never cuts a row in half, so a shortened list still looks tidy.
   function wholeRows(c, height) {
-    if (!c.rows || height >= c.want) return height;
+    if (!c.rows || height >= c.want || c.editor) return height;
     let sum = 0;
     for (const row of c.scroller.children) {
       if (sum && sum + row.offsetHeight > height + 1) break;
@@ -121,7 +122,7 @@ function createBoard(root, { api, onSize = () => {} }) {
   function arrange(cards, columns, gap, maxHeight, leastRows) {
     const stacks = Array.from({ length: columns }, () => ({ cards: [], height: 0 }));
     for (const c of cards) {
-      c.least = Math.min(c.want, c.row * leastRows);
+      c.least = Math.min(c.want, Math.max(c.row * leastRows, c.editor)); // keep an open task usable
       const stack = stacks.reduce((a, b) => (b.height < a.height ? b : a)); // the shorter column
       stack.cards.push(c);
       stack.height += c.fixed + c.want + gap;
@@ -150,12 +151,13 @@ function createBoard(root, { api, onSize = () => {} }) {
       c.el.style.width = `${width}px`;
       const list = c.scroller;
       c.row = c.settings.compact ? 38 : 48;
-      if (!list) { c.fixed = c.el.offsetHeight; c.want = 0; continue; }
+      if (!list) { c.fixed = c.el.offsetHeight; c.want = c.editor = 0; continue; }
       c.top = list.scrollTop;
       list.style.maxHeight = 'none';
       const natural = list.offsetHeight;
       const limit = c.rows ? [...list.children].slice(0, c.rows(c.settings.options)).reduce((sum, r) => sum + r.offsetHeight, 0) : natural;
       c.natural = natural;
+      c.editor = list.querySelector('.editor')?.offsetHeight || 0;
       c.want = Math.min(natural, limit);
       c.fixed = c.el.offsetHeight - natural;
     }

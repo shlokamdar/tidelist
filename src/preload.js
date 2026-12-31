@@ -30,5 +30,10 @@ contextBridge.exposeInMainWorld('widget', {
   addTask: (title) => ipcRenderer.invoke('add-task', title),
   addDeadline: (title, date) => ipcRenderer.invoke('add-deadline', title, date),
   tick: (id) => ipcRenderer.invoke('tick', id),
+  editTask: (id, change) => ipcRenderer.invoke('edit-task', id, change),
+  openSteps: (id) => ipcRenderer.invoke('open-steps', id),
+  addStep: (id, title) => ipcRenderer.invoke('add-step', id, title),
+  setStep: (id, stepId, done) => ipcRenderer.invoke('set-step', id, stepId, done),
+  removeStep: (id, stepId) => ipcRenderer.invoke('remove-step', id, stepId),
   undo: (id) => ipcRenderer.invoke('undo', id)
 });

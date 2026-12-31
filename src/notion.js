@@ -21,9 +21,14 @@ function toTask(page) {
     done: p.Done?.checkbox === true,
     due: p.Due?.date?.start || null,
     type: p.Type?.select?.name || null,
-    area: p.Area?.select?.name || null
+    area: p.Area?.select?.name || null,
+    edited: page.last_edited_time || null
   };
 }
+
+// A subtask is a checklist line on the task's own page.
+const toStep = (b) => ({ id: b.id, title: (b.to_do.rich_text || []).map((t) => t.plain_text).join('').trim() || 'Untitled', done: b.to_do.checked === true });
+const fromStep = ({ title, done = false }) => ({ object: 'block', type: 'to_do', to_do: { rich_text: [{ type: 'text', text: { content: title } }], checked: done } });
 
 const NOTION_HOSTS = ['app.notion.com', 'www.notion.com', 'notion.com', 'www.notion.so', 'notion.so'];
 
@@ -151,7 +156,7 @@ function createClient({ fetch, getKey, getSource, wait = sleep }) {
       return [...tasks.values()];
     },
 
-    async addTask({ title, due, type, area }) {
+    async addTask({ title, due, type, area, steps }) {
       return toTask(await request('POST', 'pages', {
         parent: { type: 'data_source_id', data_source_id: getSource() },
         properties: {
@@ -160,12 +165,45 @@ function createClient({ fetch, getKey, getSource, wait = sleep }) {
           ...(due ? { Due: { date: { start: due } } } : {}), // a plain date stays a plain date
           ...(type ? { Type: { select: { name: type } } } : {}),
           ...(area ? { Area: { select: { name: area } } } : {})
-        }
+        },
+        ...(steps?.length ? { children: steps.map(fromStep) } : {})
       }));
     },
 
     async setDone(id, done) {
       await request('PATCH', `pages/${encodeURIComponent(id)}`, { properties: { Done: { checkbox: done } } });
+    },
+
+    // Only what changed is sent, so everything else on the page stays as it is.
+    async updateTask(id, { title, due, type }) {
+      await request('PATCH', `pages/${encodeURIComponent(id)}`, {
+        properties: {
+          ...(title !== undefined ? { Task: { title: [{ type: 'text', text: { content: title } }] } } : {}),
+          ...(due !== undefined ? { Due: { date: due ? { start: due } : null } } : {}),
+          ...(type !== undefined ? { Type: { select: { name: type } } } : {})
+        }
+      });
+    },
+
+    async listSteps(id) {
+      const steps = [];
+      let cursor;
+      do {
+        const page = await request('GET', `blocks/${encodeURIComponent(id)}/children?page_size=100${cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : ''}`, null, { readOnly: true });
+        steps.push(...page.results.filter((b) => b.type === 'to_do').map(toStep));
+        cursor = page.has_more ? page.next_cursor : null;
+      } while (cursor);
+      return steps;
+    },
+    async addStep(id, title) {
+      const added = await request('PATCH', `blocks/${encodeURIComponent(id)}/children`, { children: [fromStep({ title })] });
+      return toStep(added.results.find((b) => b.type === 'to_do'));
+    },
+    async setStep(_id, stepId, done) {
+      await request('PATCH', `blocks/${encodeURIComponent(stepId)}`, { to_do: { checked: done } });
+    },
+    async removeStep(_id, stepId) {
+      await request('DELETE', `blocks/${encodeURIComponent(stepId)}`);
     }
   };
 }

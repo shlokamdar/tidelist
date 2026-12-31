@@ -24,6 +24,9 @@ function page({ id, title, done = false, due = null, type = 'To-do', area = null
 async function startMock({ pageLimit = 100 } = {}) {
   const mock = { tasks: [], log: [], failNext: [], failWrites: null, noAccess: false, delay: 0, page };
   let nextId = 1;
+  mock.steps = {}; // task id -> its page's blocks
+  const block = (b) => ({ object: 'block', id: `step-${nextId++}`, type: 'to_do', to_do: { rich_text: b.to_do.rich_text.map((t) => ({ plain_text: t.text.content })), checked: b.to_do.checked === true } });
+  mock.addStep = (id, title, checked = false) => { (mock.steps[id] ||= []).push(block({ to_do: { rich_text: [{ text: { content: title } }], checked } })); };
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -37,11 +40,29 @@ async function startMock({ pageLimit = 100 } = {}) {
     const error = (status, code, headers) => send(status, { object: 'error', status, code, message: code }, headers);
 
     if (req.headers.authorization !== `Bearer ${GOOD_KEY}`) return error(401, 'unauthorized');
-    const planned = mock.failNext.shift();
+    const reading = req.method === 'GET' && /\/children/.test(req.url); // subtasks are read in the background
+    const planned = reading ? null : mock.failNext.shift();
     if (planned) return error(planned.status, planned.code || 'planned', planned.headers);
     if (mock.noAccess) return error(404, 'object_not_found');
-    if (mock.failWrites && !req.url.endsWith('/query')) return error(mock.failWrites, 'planned');
+    if (mock.failWrites && !reading && !req.url.endsWith('/query')) return error(mock.failWrites, 'planned');
 
+    const children = /^\/v1\/blocks\/([^/?]+)\/children/.exec(req.url);
+    if (children && mock.tasks.some((t) => t.id === children[1])) {
+      const list = (mock.steps[children[1]] ||= []);
+      if (req.method === 'GET') return send(200, { results: [{ id: 'text', type: 'paragraph', paragraph: {} }, ...list], has_more: false });
+      const made = body.children.map(block);
+      list.push(...made);
+      return send(200, { results: made });
+    }
+    const one = /^\/v1\/blocks\/(step-\d+)$/.exec(req.url);
+    if (one) {
+      const owner = Object.keys(mock.steps).find((k) => mock.steps[k].some((b) => b.id === one[1]));
+      if (!owner) return error(404, 'object_not_found');
+      const found = mock.steps[owner].find((b) => b.id === one[1]);
+      if (req.method === 'DELETE') mock.steps[owner] = mock.steps[owner].filter((b) => b !== found);
+      else found.to_do.checked = body.to_do.checked;
+      return send(200, found);
+    }
     if (req.method === 'GET') {
       const props = (names) => Object.fromEntries(names.map(([name, type]) => [name, { type }]));
       const known = {
@@ -64,13 +85,18 @@ async function startMock({ pageLimit = 100 } = {}) {
       const p = body.properties;
       const made = page({ id: `new-${nextId++}`, title: p.Task.title[0].text.content, due: p.Due?.date.start, type: p.Type?.select.name, area: p.Area?.select.name });
       mock.tasks.push(made);
+      if (body.children) mock.steps[made.id] = body.children.map(block);
       return send(200, made);
     }
     const patch = req.method === 'PATCH' && /^\/v1\/pages\/([^/]+)$/.exec(req.url);
     if (patch) {
       const t = mock.tasks.find((x) => x.id === decodeURIComponent(patch[1]));
       if (!t) return error(404, 'object_not_found');
-      t.properties.Done.checkbox = body.properties.Done.checkbox;
+      const p = body.properties;
+      if (p.Done) t.properties.Done.checkbox = p.Done.checkbox;
+      if (p.Task) t.properties.Task.title = [{ plain_text: p.Task.title[0].text.content }];
+      if ('Due' in p) t.properties.Due.date = p.Due.date;
+      if (p.Type) t.properties.Type.select = p.Type.select;
       return send(200, t);
     }
     return error(400, 'invalid_request_url');

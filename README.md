@@ -35,6 +35,8 @@ To change anything later, right-click the tray icon (near the clock, maybe behin
 | **Countdown** | Days left to up to 3 dates. |
 | **Quick note** | A small note that saves as you type. |
 
+**To edit a task,** click its name. You can change the name, the date and whether it is a deadline, and add, tick or remove subtasks. The card then shows how many are done, such as 1/3.
+
 Under **Cards** you can reorder, rename, recolour or shrink each one, and change its options. Drag the widget by any card's title or empty edge.
 
 ## 4. Your tasks
@@ -52,6 +54,8 @@ Under **Tasks and data** you can:
 1. In Notion's [connections page](https://www.notion.so/profile/integrations), create an internal connection that can **read, update and insert content**. Copy its key.
 2. Open your list in Notion, choose **•••**, then **Connections**, and add your connection.
 3. In Tidelist, choose **In a Notion list**, then paste the key and the link to the list.
+
+Subtasks are saved as a to-do checklist inside the task's own Notion page, so you can tick them in Notion too.
 
 The list needs these properties: `Task` (title), `Done` (checkbox), `Due` (date) and `Type` (select with `To-do` and `Deadline`).
 

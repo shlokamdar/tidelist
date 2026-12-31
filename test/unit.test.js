@@ -287,3 +287,18 @@ test('the Windows calls are declared in a way the library accepts', () => {
   const koffi = require('koffi');
   for (const p of Object.values(require('../src/desktop').PROTOTYPES)) assert.ok(koffi.proto(p));
 });
+
+test('subtasks survive export and import, and files from version 2.0 still open', async () => {
+  const { createLocal } = require('../src/local');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidelist-'));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'tidelist-'));
+  fs.writeFileSync(path.join(dir, 'laptop-tasks.json'), JSON.stringify({ app: 'tidelist', version: 1, tasks: [{ id: 'x', title: 'Old', due: '2027-01-02', type: 'To-do' }] }));
+  const a = createLocal(dir);
+  assert.deepEqual((await a.listOpenTasks())[0].steps, []);
+  await a.addStep('x', 'One');
+  await a.updateTask('x', { due: null });
+  const b = createLocal(other);
+  assert.equal(b.importText(a.exportText()).added, 1);
+  const got = (await b.listOpenTasks())[0];
+  assert.deepEqual([got.title, got.due, got.steps.map((s) => s.title)], ['Old', null, ['One']]);
+});

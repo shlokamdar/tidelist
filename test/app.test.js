@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` (up to 6) run one part each, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (up to 7) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -786,6 +786,10 @@ test('all cards on, with long lists, fit the screen at every text size and scali
       await song({ wide: true });
       await fits();
       if (text === 'large') await shot(s.page, `43-all-${scale}`);
+      await openTask('Task number 1');
+      await fits();
+      assert.ok(await s.page.evaluate(() => { const l = document.getElementById('today-list'); return l.clientHeight >= Math.min(l.querySelector('.editor').offsetHeight, 150); }), 'an open task has room');
+      await shot(s.page, `44-open-${scale}-${text}`);
       await s.app.close();
     }
   }
@@ -865,6 +869,109 @@ test('"Open Tidelist" reopens Look, Cards, Tasks and data', async () => {
   assert.deepEqual(await p.locator('#tabs button').allTextContents(), ['Look', 'Cards', 'Tasks and data']);
   await p.click('#tab-data');
   assert.ok(/before you uninstall/.test(await p.textContent('#content')));
+  await s.app.close();
+});
+
+half = 7;
+const openTask = async (title, list = 'today-list') => { await s.page.locator(`#${list} .opens`, { hasText: title }).first().click(); await s.page.waitForSelector(`#${list} .editor`); };
+const steps = () => s.page.locator('.editor .step .name').allTextContents();
+const addStep = async (text) => { const n = (await steps()).length; await s.page.fill('[aria-label="Add a subtask"]', text); await s.page.press('[aria-label="Add a subtask"]', 'Enter'); await until(async () => (await steps()).length === n + 1, `subtask ${text}`); };
+const laptopTasks = () => JSON.parse(fs.readFileSync(path.join(data, 'laptop-tasks.json'))).tasks;
+
+test('laptop: edit a task, and add, tick and remove subtasks', async () => {
+  s = await launchBare();
+  await until(() => s.panel, 'start window');
+  await finishSetup();
+  await s.page.fill('#task-title', 'Pack for trip');
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await names(s.page)).length === 1, 'task');
+  await openTask('Pack for trip');
+  for (const x of ['Charger', '<b>Passport</b>', 'Socks']) await addStep(x);
+  assert.equal(await s.page.locator('.editor b').count(), 0);
+  await s.page.locator('.step .box').first().click();
+  await until(async () => (await s.page.textContent('#today-list .count')) === '1/3', '1/3');
+  await s.page.locator('.step .remove').nth(2).click();
+  await until(async () => (await steps()).length === 2, 'removed');
+  await shot(s.page, '60-editor');
+  await s.page.fill('#today-list .edit-title', 'Pack for the beach');
+  await addStep('Hat'); // must not lose the half-typed name
+  assert.equal(await s.page.inputValue('#today-list .edit-title'), 'Pack for the beach');
+  await s.page.press('#today-list .edit-title', 'Enter');
+  await until(async () => (await names(s.page))[0] === 'Pack for the beach', 'renamed');
+  assert.equal(await s.page.locator('.editor').count(), 0);
+  await openTask('Pack for the beach');
+  await addStep('Sunscreen'); // straight after a rename
+  await refresh(s.page);
+  await sleep(500);
+  assert.deepEqual(await steps(), ['Charger', '<b>Passport</b>', 'Hat', 'Sunscreen']);
+  await s.page.fill('#today-list .edit-title', '   ');
+  await s.page.press('#today-list .edit-title', 'Enter');
+  await until(async () => /Type a name/.test(await s.page.locator('.editor').textContent()), 'needs a name');
+  await s.page.keyboard.press('Escape');
+  assert.equal(await s.page.locator('.editor').count(), 0);
+  await s.app.close();
+  assert.deepEqual(laptopTasks()[0].steps.map((x) => [x.title, x.done]), [['Charger', true], ['<b>Passport</b>', false], ['Hat', false], ['Sunscreen', false]]);
+  s = await launch();
+  await until(async () => (await s.page.locator('#today-list .count').count()) === 1, 'after restart');
+});
+
+test('laptop: a new date and Deadline move the task to the other card', async () => {
+  await openTask('Pack for the beach');
+  await s.page.fill('#today-list .edit-date', day(3));
+  assert.ok(await s.page.locator('text=It will show in Today when this date comes.').isVisible());
+  await s.page.check('.edit-check input');
+  await s.page.click('.editor .primary');
+  await until(async () => (await names(s.page, 'deadline-list'))[0] === 'Pack for the beach', 'in Deadlines');
+  assert.equal(await s.page.locator('#deadline-list .when').textContent(), '3 days');
+  await openTask('Pack for the beach', 'deadline-list');
+  assert.equal((await steps()).length, 4);
+  await shot(s.page, '61-editor-deadline');
+  await s.page.keyboard.press('Escape');
+});
+
+test('Notion: subtasks are the checklist on the task page; edits send only what changed', async () => {
+  mock.tasks = sample();
+  mock.addStep('a', 'From Notion', true);
+  const p = await openPanel('data');
+  await chooseNotion(p);
+  await p.waitForSelector('#notion-form', { state: 'detached' });
+  await until(async () => (await s.page.locator('#today-list .count').first().textContent().catch(() => '')) === '1/1', 'count without opening');
+  await openTask('Sample: reply to emails');
+  assert.deepEqual(await steps(), ['From Notion']);
+  await addStep('Second');
+  assert.equal(mock.steps.a.length, 2);
+  await s.page.locator('.step .box').nth(1).click();
+  await until(() => mock.steps.a[1].to_do.checked, 'ticked in Notion');
+  await s.page.locator('.step .remove').first().click();
+  await until(() => mock.steps.a.length === 1, 'removed in Notion');
+  mock.log.length = 0;
+  await s.page.fill('#today-list .edit-title', 'Sample: answer emails');
+  await s.page.press('#today-list .edit-title', 'Enter');
+  await until(() => mock.tasks[0].properties.Task.title[0].plain_text === 'Sample: answer emails', 'renamed in Notion');
+  const sent = mock.log.find((l) => l.method === 'PATCH');
+  assert.deepEqual(Object.keys(sent.body.properties), ['Task']);
+  await until(async () => (await names(s.page)).includes('Sample: answer emails'), 'renamed on the card');
+});
+
+test('Notion: a failed save keeps what was typed and puts a tick back', async () => {
+  await openTask('Sample: answer emails');
+  mock.failWrites = 400;
+  await s.page.locator('.step .box').first().click();
+  await until(async () => /Not saved/.test(await s.page.locator('.editor').textContent()), 'message');
+  assert.equal(await s.page.locator('.step .box').first().getAttribute('aria-checked'), 'true');
+  await s.page.fill('#today-list .edit-title', 'Not lost');
+  await s.page.press('#today-list .edit-title', 'Enter');
+  await sleep(800);
+  assert.equal(await s.page.inputValue('#today-list .edit-title'), 'Not lost');
+  mock.failWrites = null;
+  await s.page.keyboard.press('Escape');
+});
+
+test('subtasks are copied when switching from Notion to the laptop', async () => {
+  await s.panel.click('input[value="laptop"]');
+  await s.panel.click('#copy');
+  await until(() => laptopTasks().some((t) => t.title === 'Sample: answer emails'), 'copied');
+  assert.deepEqual(laptopTasks().find((t) => t.title === 'Sample: answer emails').steps.map((x) => [x.title, x.done]), [['Second', true]]);
   await s.app.close();
 });
 

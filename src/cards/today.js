@@ -15,6 +15,7 @@
       const input = h('input#task-title', { type: 'text', maxLength: 500, placeholder: 'Add a task', 'aria-label': 'Add a task', autocomplete: 'off' });
       const error = h('p.message#task-error', { role: 'alert', hidden: true });
       const form = h('form.add#task-form', { noValidate: true }, h('span.plus', { 'aria-hidden': 'true' }, '+'), input);
+      const editor = createTaskEditor(ui, 'today', () => show());
       let last = null;
       let actionError = null;
       let timer;
@@ -48,7 +49,8 @@
         const click = () => act(task.ticked ? api.undo(task.id) : api.tick(task.id));
         return h(`li.row${task.ticked ? '.ticked' : ''}`, {},
           h('button.box', { type: 'button', 'data-key': `box-${task.id}`, role: 'checkbox', 'aria-checked': String(task.ticked), 'aria-label': task.title, onclick: click }),
-          h('span.name', { title: task.title }, task.title),
+          editor.name(task),
+          editor.count(task),
           task.undo ? h('button.link', { type: 'button', 'data-key': `undo-${task.id}`, onclick: click }, 'Undo') : null,
           task.overdue && !task.ticked ? h('span.when.coral', {}, 'Overdue') : null);
       }
@@ -75,7 +77,7 @@
         const tasks = last;
         if (!tasks) return;
         status(tasks);
-        if (tasks.loaded) ui.fill(list, tasks.today.length ? tasks.today.map(row) : [ui.messageRow('Nothing left for today')]);
+        if (tasks.loaded) ui.fill(list, tasks.today.length ? editor.rows(tasks.today, row) : [ui.messageRow('Nothing left for today')]);
         else ui.fill(list, tasks.refreshing ? [190, 230, 150].map(ui.loadingRow) : []);
         ui.layout();
       }

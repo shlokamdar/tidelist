@@ -104,4 +104,25 @@
 #note-text::-webkit-scrollbar { width: 6px; }
 #note-text::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 
+.card .opens { cursor: pointer; }
+.card .opens:hover { color: var(--accent); }
+.count { font-size: 13px; color: var(--muted); }
+.editor { padding: 4px 0 16px; border-bottom: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0 0 0 31px; }
+#deadline-list .steps, #deadline-list .editor .add { padding-left: 0; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; font-size: 15px; }
+.card .step .box { width: 17px; height: 17px; margin-top: 2px; }
+.card .step .box::before { inset: -8px; }
+.card .step .remove { width: 24px; height: 22px; color: var(--muted); border-radius: 6px; }
+.card .step .remove:hover { color: var(--coral); }
+.editor .add { height: 38px; padding-left: 31px; font-size: 15px; }
+.edit-form { display: grid; gap: 12px; margin-top: 8px; }
+.card :is(.edit-title, .edit-date) { height: 38px; padding: 0 12px; background: transparent; border: 1px solid var(--line); border-radius: 10px; user-select: text; min-width: 0; }
+.card .edit-title { width: 100%; }
+.card .edit-date { flex: 1; font-size: 15px; }
+.card :is(.edit-title, .edit-date):focus { border-color: var(--accent); outline: 0; }
+.edit-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.edit-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.editor > .message { margin-top: 10px; }
+
 @media (prefers-reduced-motion: reduce) { .bar { animation: none; } }

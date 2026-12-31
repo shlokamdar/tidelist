@@ -8,11 +8,17 @@ const { localDay, dayOf } = require('./dates');
 
 const KEEP = 7;
 const MAX_TASKS = 20000;
+const MAX_STEPS = 100;
 const BACKUP = /^tasks-(\d{4}-\d{2}-\d{2})\.json$/;
 const BEFORE = 'before-last-restore.json';
 
 const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const time = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+
+const cleanStep = (raw) => {
+  const title = text(raw?.title, 2000);
+  return title && { id: text(raw.id, 100) || randomUUID(), title, done: raw.done === true };
+};
 
 // Accepts only the fields we know, whatever the file holds.
 function cleanTask(raw) {
@@ -24,7 +30,8 @@ function cleanTask(raw) {
     title, done,
     due: typeof raw.due === 'string' && dayOf(raw.due) ? raw.due : null,
     type: text(raw.type, 100), area: text(raw.area, 100),
-    created: time(raw.created), doneAt: done ? time(raw.doneAt) : null
+    created: time(raw.created), doneAt: done ? time(raw.doneAt) : null,
+    steps: (Array.isArray(raw.steps) ? raw.steps : []).slice(0, MAX_STEPS).map(cleanStep).filter(Boolean)
   };
 }
 
@@ -34,6 +41,7 @@ function parse(json) {
   return data.tasks.map(cleanTask).filter(Boolean);
 }
 const format = (tasks) => JSON.stringify({ app: 'tidelist', version: 1, tasks }, null, 1);
+const sameSteps = (a, b) => JSON.stringify(a.steps.map((s) => [s.title, s.done])) === JSON.stringify(b.steps.map((s) => [s.title, s.done]));
 const sameTask = (t) => JSON.stringify([t.title.toLowerCase(), dayOf(t.due), t.type]);
 
 function createLocal(dir) {
@@ -83,19 +91,36 @@ function createLocal(dir) {
     tasks = next; // only once it is safely on the disk
   }
 
+  const change = (id, fn) => save(load().map((t) => (t.id === id ? fn(t) : t)));
+
   const guard = async (fn) => {
     try { return await fn(); } catch { throw Object.assign(new Error('This laptop could not read or save the task file.'), { kind: 'disk' }); }
   };
 
   return {
     listOpenTasks: () => guard(() => load().filter((t) => !t.done)),
-    addTask: ({ title, due, type, area }) => guard(() => {
-      const task = cleanTask({ title, due, type, area, created: new Date().toISOString() });
+    addTask: ({ title, due, type, area, steps }) => guard(() => {
+      const task = cleanTask({ title, due, type, area, steps, created: new Date().toISOString() });
       save([...load(), task]);
       return task;
     }),
     setDone: (id, done) => guard(() => {
       save(load().map((t) => (t.id === id ? { ...t, done, doneAt: done ? new Date().toISOString() : null } : t)));
+    }),
+    updateTask: (id, { title, due, type }) => guard(() => {
+      change(id, (t) => cleanTask({ ...t, title: title ?? t.title, due: due === undefined ? t.due : due, type: type ?? t.type }));
+    }),
+    listSteps: (id) => guard(() => load().find((t) => t.id === id)?.steps || []),
+    addStep: (id, title) => guard(() => {
+      const step = cleanStep({ title });
+      change(id, (t) => ({ ...t, steps: [...t.steps, step] }));
+      return step;
+    }),
+    setStep: (id, stepId, done) => guard(() => {
+      change(id, (t) => ({ ...t, steps: t.steps.map((s) => (s.id === stepId ? { ...s, done } : s)) }));
+    }),
+    removeStep: (id, stepId) => guard(() => {
+      change(id, (t) => ({ ...t, steps: t.steps.filter((s) => s.id !== stepId) }));
     }),
     finishedToday: () => { try { return load().filter((t) => t.done && dayOf(t.doneAt) === localDay()); } catch { return []; } },
     exportText: () => format(load()),
@@ -111,7 +136,7 @@ function createLocal(dir) {
       let different = 0;
       for (const t of incoming) {
         const own = ids.get(t.id);
-        if (own) { if (sameTask(own) === sameTask(t) && own.done === t.done) same++; else different++; }
+        if (own) { if (sameTask(own) === sameTask(t) && own.done === t.done && sameSteps(own, t)) same++; else different++; }
         else if (known.has(sameTask(t))) same++;
         else { added.push(t); ids.set(t.id, t); }
       }

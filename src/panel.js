@@ -34,6 +34,7 @@ function storageChoice(kind, title, text) {
     offer = 0;
     if (kind === 'notion' && !state.connected) { connecting = true; render(); return; }
     connecting = false;
+    $('offer')?.remove(); // an offer from the last switch no longer fits
     if (kind !== state.storage) await run(input, api.useStorage(kind)); else render();
   };
   return h('label.choice', {}, input, h('span', {}, h('strong', {}, title), h('span.quiet', {}, text)));
