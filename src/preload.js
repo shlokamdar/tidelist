@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('widget', {
   onState: (fn) => { ipcRenderer.on('state', (_e, state) => fn(state)); },
+  onMedia: (fn) => { ipcRenderer.on('media', (_e, media) => fn(media)); },
+  press: (command) => ipcRenderer.send('press', command),
   ready: () => ipcRenderer.send('ready'),
   height: (px) => ipcRenderer.send('height', px),
   connect: (key, link) => ipcRenderer.invoke('connect', key, link),

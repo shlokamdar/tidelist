@@ -25,6 +25,8 @@ The key is stored encrypted on your PC. Connecting also turns on **Start with Wi
 - Type in **Add a task** and press Enter. It is due today.
 - Press **+** on Deadlines to add one with a date.
 
+- The third card shows the song playing in Windows, with previous, play/pause and next. After 5 quiet minutes it shows tonight's moon. To hide it, untick **Show music and moon** in the tray menu.
+
 ## 4. Move it
 
 Drag it by the **Today** or **Deadlines** heading. It remembers where you leave it. To put it back, right-click the tray icon and choose **Reset position**.
@@ -47,5 +49,5 @@ npm install
 npm start          # run
 npm test           # date, list and Notion client tests
 npm run test:app   # full app against a local mock (needs Playwright)
-npm run package    # build dist/Notion Desk Widget-win32-x64
+npm run package    # build dist/Notion Desk Widget-win32-x64 (needs Rust with the x86_64-pc-windows-gnu target, and MinGW)
 ```

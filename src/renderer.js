@@ -2,8 +2,9 @@
 const $ = (id) => document.getElementById(id);
 const api = window.widget;
 const MAX_TODAY = 8.5 * 48;
-const MAX_DEADLINES = 5.5 * 48;
+const MAX_DEADLINES = 4; // rows shown before the card scrolls
 let state = null;
+let media = null; // song details stay in this variable and on screen
 let errorTimer;
 let setupShown = false;
 let actionError = null; // a tick or undo that was not saved
@@ -116,6 +117,7 @@ function render() {
   const setup = state.screen === 'setup';
   $('setup').hidden = !setup;
   $('today').hidden = $('deadlines').hidden = setup;
+  $('extra').hidden = setup || !media;
   $('setup-cancel').hidden = !state.canCancel;
   if (setup && !setupShown) $('list-link').value = state.listUrl;
   setupShown = setup;
@@ -143,7 +145,8 @@ function fit() {
   t.style.maxHeight = d.style.maxHeight = 'none';
   const natural = [t.offsetHeight, d.offsetHeight];
   const free = state.maxHeight - ($('app').offsetHeight - natural[0] - natural[1]);
-  let deadlines = Math.min(natural[1], MAX_DEADLINES);
+  const four = [...d.children].slice(0, MAX_DEADLINES).reduce((sum, row) => sum + row.offsetHeight, 0);
+  let deadlines = Math.min(natural[1], four);
   let today = Math.min(natural[0], MAX_TODAY);
   if (today + deadlines > free) {
     deadlines = Math.min(deadlines, Math.max(free * 0.4, free - today));
@@ -155,6 +158,73 @@ function fit() {
   [t.scrollTop, d.scrollTop] = scroll;
   api.height($('app').offsetHeight);
 }
+
+// ---------- music and moon ----------
+
+const PLAY = 'M8 5.5v13l10.5-6.5z';
+const PAUSE = 'M8.5 6v12M15.5 6v12';
+let shownArt = null;
+
+async function drawArt(song) {
+  if (song.artId === shownArt) return;
+  shownArt = song.artId;
+  const canvas = $('art');
+  let picture = null;
+  // Decoded here, inside the sandbox, so the page still needs no image permission.
+  if (song.art) picture = await createImageBitmap(new Blob([song.art])).catch(() => null);
+  if (shownArt !== song.artId) return; // the song changed meanwhile
+  if (picture) {
+    const side = Math.min(picture.width, picture.height); // centre crop to a square
+    const c = canvas.getContext('2d');
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+    picture.close();
+  }
+  canvas.hidden = !picture;
+  $('no-art').toggleAttribute('hidden', !!picture);
+}
+
+function clearSong() {
+  if (media?.song) return;
+  for (const id of ['song-title', 'song-artist']) { $(id).textContent = ''; $(id).title = ''; }
+  $('art').width = 144; // resizing wipes the picture
+  $('art').hidden = true;
+  $('no-art').toggleAttribute('hidden', false);
+  shownArt = null;
+}
+
+function renderSong(song) {
+  $('song-title').textContent = $('song-title').title = song.title;
+  $('song-artist').textContent = $('song-artist').title = song.artist;
+  for (const id of ['prev', 'toggle', 'next']) $(id).disabled = !song[id];
+  $('toggle-icon').setAttribute('d', song.playing ? PAUSE : PLAY);
+  $('toggle').setAttribute('aria-label', song.playing ? 'Pause' : 'Play');
+  drawArt(song);
+}
+
+function renderMoon(moon) {
+  // The lit edge is half the outline; the inner edge is half an ellipse.
+  const r = 32;
+  const side = moon.waxing ? 1 : 0; // seen from India: right side lit while waxing
+  const inner = moon.lit > 0.5 ? side : 1 - side;
+  const shape = `M0 ${-r}A${r} ${r} 0 0 ${side} 0 ${r}A${(Math.abs(1 - 2 * moon.lit) * r).toFixed(2)} ${r} 0 0 ${inner} 0 ${-r}Z`;
+  $('lit').setAttribute('d', shape);
+  $('lit-clip').setAttribute('d', shape);
+  $('moon-name').textContent = moon.name;
+  $('moon-lit').textContent = `${moon.percent}% lit`;
+  $('moon-next').textContent = moon.next;
+}
+
+function renderMedia() {
+  if (media?.song) renderSong(media.song);
+  if (media?.moon) { renderMoon(media.moon); setTimeout(clearSong, 1300); } // after the fade
+  $('music').classList.toggle('off', !media?.song);
+  $('moon').classList.toggle('off', !media?.moon);
+  if (!media) clearSong();
+  if (state) { $('extra').hidden = state.screen === 'setup' || !media; fit(); }
+}
+
+for (const id of ['prev', 'toggle', 'next']) $(id).onclick = () => api.press(id);
 
 // ---------- forms ----------
 
@@ -219,4 +289,5 @@ window.addEventListener('drop', (e) => e.preventDefault());
 window.addEventListener('online', () => api.refresh());
 
 api.onState((next) => { state = next; render(); });
+api.onMedia((next) => { media = next; renderMedia(); });
 api.ready();

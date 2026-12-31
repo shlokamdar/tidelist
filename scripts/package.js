@@ -21,6 +21,7 @@ const KEEP = [
     asar: { unpack: '**/*.node' },
     icon: path.join(root, 'src', 'icon.ico'),
     prune: true,
+    extraResource: [path.join(root, 'helper', 'target', 'x86_64-pc-windows-gnu', 'release', 'media-helper.exe')],
     // Only the app itself is shipped. Tests, the mock and docs stay out.
     ignore: (file) => file !== '' && !KEEP.some((re) => re.test(file)),
     win32metadata: { CompanyName: 'Personal', FileDescription: 'Notion Desk Widget' }

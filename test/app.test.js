@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` run the two halves, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (or 3) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -259,7 +259,7 @@ test('only Notion was contacted, and quitting works', async () => {
 });
 
 half = 2;
-test('connect (second half)', async () => {
+async function connect() {
   mock.tasks = sample();
   s = await launch();
   await s.page.fill('#list-link', LINK);
@@ -267,7 +267,8 @@ test('connect (second half)', async () => {
   await s.page.press('#key', 'Enter');
   await s.page.waitForSelector('#today:not([hidden])');
   await s.app.close();
-});
+}
+test('connect (part 2)', connect);
 
 test('first load: skeleton, then offline with nothing saved', async () => {
   fs.rmSync(path.join(data, 'tasks.json'));
@@ -316,6 +317,142 @@ for (const scale of [1.25, 1.5, 2]) {
   });
 }
 
+half = 3;
+const song = (extra) => s.app.evaluate((_e, x) => {
+  const { wide, ...rest } = x;
+  globalThis.t.send({ title: 'Midnight City', artist: 'M83', playing: true, prev: true, toggle: true, next: true, art: wide ? globalThis.t.picture(320, 180) : '', ...rest });
+}, extra || {});
+const shown = (id) => s.page.evaluate((i) => !document.getElementById(i).classList.contains('off') && !document.getElementById('extra').hidden, id);
+const pressed = () => s.app.evaluate(() => globalThis.t.pressed.splice(0));
+
+test('connect (part 3)', connect);
+
+test('moon shows when nothing plays: 42% lit and waning on 31 Dec 2026', async () => {
+  mock.tasks = [...sample(), ...[30, 40, 50].map((n) => mock.page({ id: `more${n}`, title: `Later deadline ${n}`, due: day(n), type: 'Deadline' }))];
+  s = await launch({ TEST_NOW: '2026-12-31T19:00:00+05:30' });
+  await until(() => shown('moon'), 'moon');
+  assert.equal(await s.page.textContent('#moon-name'), 'Waning crescent');
+  assert.equal(await s.page.textContent('#moon-lit'), '42% lit');
+  assert.equal(await s.page.textContent('#moon-next'), 'New moon in 8 days');
+  await until(async () => (await names(s.page)).length === 3, 'list');
+  await sleep(1300);
+  await shot(s.page, '20-moon');
+});
+
+test('at most 4 deadlines show before scrolling', async () => {
+  const r = await s.page.evaluate(() => { const d = document.getElementById('deadline-list'); return { shown: d.clientHeight / d.children[0].offsetHeight, all: d.children.length }; });
+  assert.equal(r.all, 6);
+  assert.ok(Math.abs(r.shown - 4) < 0.05, `${r.shown} rows`);
+});
+
+test('playing: art, title, artist and buttons that work', async () => {
+  await song({ wide: true });
+  await until(() => shown('music'), 'music');
+  await until(() => s.page.locator('#art').isVisible(), 'art');
+  assert.deepEqual([await s.page.textContent('#song-title'), await s.page.textContent('#song-artist')], ['Midnight City', 'M83']);
+  assert.equal(await s.page.getAttribute('#toggle', 'aria-label'), 'Pause');
+  await sleep(1300);
+  await shot(s.page, '21-playing');
+  for (const id of ['prev', 'toggle', 'next']) await s.page.click(`#${id}`);
+  await until(async () => (await s.app.evaluate(() => globalThis.t.pressed.length)) === 3, 'three presses');
+  assert.deepEqual(await pressed(), ['prev', 'toggle', 'next']);
+});
+
+test('skip to a long title with no art and unsupported buttons', async () => {
+  await song({ title: 'A really long live version title that goes on and on (Remastered 2026, Official Video) <b>x</b>', artist: 'An artist with a rather long name as well, featuring several others', prev: false, next: false });
+  await until(() => s.page.locator('#no-art').isVisible(), 'music note');
+  assert.ok(!(await s.page.locator('#art').isVisible()));
+  assert.ok(await s.page.evaluate(() => { const t = document.getElementById('song-title'); return t.scrollWidth > t.clientWidth && getComputedStyle(t).textOverflow === 'ellipsis'; }));
+  assert.equal(await s.page.locator('#extra b').count(), 0);
+  assert.deepEqual(await s.page.evaluate(() => ['prev', 'toggle', 'next'].map((i) => document.getElementById(i).disabled)), [true, false, true]);
+  await s.page.evaluate(() => { window.widget.press('next'); window.widget.press('rm -rf'); });
+  await sleep(300);
+  assert.deepEqual(await pressed(), []);
+  await shot(s.page, '22-long-no-art');
+});
+
+test('broken art falls back to the note', async () => {
+  await song({ art: Buffer.from('not a picture').toString('base64') });
+  await sleep(400);
+  assert.ok(await s.page.locator('#no-art').isVisible());
+});
+
+test('pause keeps the song, then the moon after 5 quiet minutes; playing brings it back', async () => {
+  await song({ wide: true, playing: false });
+  await until(async () => (await s.page.getAttribute('#toggle', 'aria-label')) === 'Play', 'play icon');
+  assert.ok(await shown('music'));
+  await sleep(1500);
+  assert.ok(await shown('music'));
+  await until(() => shown('moon'), 'moon after the wait');
+  await sleep(1600);
+  assert.equal(await s.page.textContent('#song-title'), '');
+  await song({ playing: true });
+  await until(() => shown('music'), 'music again');
+  await sleep(3500);
+  assert.ok(await shown('music'), 'a playing song never turns into the moon');
+});
+
+test('closing the tab greys the buttons, then shows the moon', async () => {
+  await s.app.evaluate(() => globalThis.t.send(null));
+  await until(() => s.page.evaluate(() => ['prev', 'toggle', 'next'].every((i) => document.getElementById(i).disabled)), 'all grey');
+  assert.ok(await shown('music'));
+  await sleep(1300);
+  await shot(s.page, '23-tab-closed');
+  await until(() => shown('moon'), 'moon');
+});
+
+test('tray item turns it off and on, and restart remembers', async () => {
+  await song();
+  const item = () => s.app.evaluate(({ Menu }) => globalThis.t.menu.items.find((i) => i.label === 'Show music and moon').checked);
+  const click = () => s.app.evaluate(() => { const i = globalThis.t.menu.items.find((x) => x.label === 'Show music and moon'); i.click(); });
+  assert.equal(await item(), true);
+  await click();
+  await until(() => s.page.locator('#extra').isHidden(), 'hidden');
+  assert.equal(await s.app.evaluate(() => globalThis.t.running), 0);
+  await s.app.close();
+  s = await launch();
+  await sleep(500);
+  assert.ok(await s.page.locator('#extra').isHidden());
+  assert.equal(await item(), false);
+  await click();
+  await until(() => shown('moon'), 'back on');
+});
+
+test('song details never reach the disk or Notion', async () => {
+  await song({ title: 'ZzSecretSongTitle', artist: 'ZzSecretArtist' });
+  await until(async () => (await s.page.textContent('#song-title')) === 'ZzSecretSongTitle', 'song');
+  await refresh(s.page);
+  await sleep(800);
+  await s.app.close();
+  assert.ok(!JSON.stringify(mock.log).includes('ZzSecret'));
+  for (const f of fs.readdirSync(data, { recursive: true })) {
+    const p = path.join(data, String(f));
+    if (!fs.lstatSync(p).isFile()) continue;
+    const bytes = fs.readFileSync(p);
+    assert.ok(!bytes.includes('ZzSecret') && !bytes.includes(Buffer.from('ZzSecret', 'utf16le')), `song found in ${f}`);
+  }
+});
+
+test('a missing helper still leaves the moon', async () => {
+  s = await launch({ TEST_NO_HELPER: '1' });
+  await until(() => shown('moon'), 'moon');
+  await s.app.close();
+});
+
+test('all three cards fit a small laptop screen at 150%', async () => {
+  mock.tasks = Array.from({ length: 30 }, (_, i) => mock.page({ id: `n${i}`, title: `Task number ${i + 1}`, due: day(0), type: i % 2 ? 'Deadline' : 'To-do' }));
+  s = await launch({}, ['--force-device-scale-factor=1.5']);
+  await song({ wide: true });
+  await until(async () => (await names(s.page)).length === 30, 'list');
+  await sleep(1500);
+  const r = await s.page.evaluate(() => ({ bottom: document.getElementById('extra').getBoundingClientRect().bottom, inner: window.innerHeight }));
+  assert.ok(r.bottom <= r.inner + 0.5, JSON.stringify(r));
+  const w = await s.app.evaluate(({ BrowserWindow, screen }) => ({ b: BrowserWindow.getAllWindows()[0].getBounds(), a: screen.getPrimaryDisplay().workArea }));
+  assert.ok(w.b.y + w.b.height <= w.a.y + w.a.height);
+  await shot(s.page, '24-small-screen');
+  await s.app.close();
+});
+
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   data = fs.mkdtempSync(path.join(out, 'data-'));
@@ -324,7 +461,7 @@ for (const scale of [1.25, 1.5, 2]) {
   const only = Number(process.argv[2]);
   const chosen = tests.filter((t) => !only || t[2] === only);
   for (const [name, fn, part] of chosen) {
-    if (part === 2 && !only && name.startsWith('connect')) continue; // already connected
+    if (part > 1 && !only && name.startsWith('connect')) continue; // already connected
 
     try { await fn(); console.log(`PASS  ${name}`); }
     catch (err) { failed++; console.log(`FAIL  ${name}\n      ${String(err.message).split('\n').slice(0, 6).join('\n      ')}`); if (process.env.BAIL) break; }

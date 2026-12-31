@@ -51,6 +51,37 @@
       </form>
       <ul class="list" id="deadline-list" aria-label="Deadlines"></ul>
     </section>
+
+    <section class="card" id="extra" aria-label="Music and moon" hidden>
+      <div class="layer" id="music">
+        <div class="art">
+          <canvas id="art" width="144" height="144" hidden></canvas>
+          <svg id="no-art" viewBox="0 0 72 72" aria-hidden="true"><path d="M29 47V24l18-4v23M29 30l18-4"/><circle cx="24.5" cy="47" r="4.5"/><circle cx="42.5" cy="43" r="4.5"/></svg>
+        </div>
+        <div class="details">
+          <div class="line" id="song-title"></div>
+          <div class="line quiet" id="song-artist"></div>
+          <div class="controls">
+            <button id="prev" type="button" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M18 6v12l-9-6zM6.5 6v12"/></svg></button>
+            <button id="toggle" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><path id="toggle-icon"/></svg></button>
+            <button id="next" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 6v12l9-6zM17.5 6v12"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="layer" id="moon">
+        <svg class="art" viewBox="-36 -36 72 72" aria-hidden="true">
+          <clipPath id="lit-area"><path id="lit-clip"/></clipPath>
+          <circle class="dark" r="32"/>
+          <g clip-path="url(#lit-area)"><circle cx="-14" cy="-12" r="6"/><circle cx="-19" cy="9" r="3.5"/><circle cx="-7" cy="17" r="5"/><circle cx="12" cy="-16" r="4"/><circle cx="17" cy="6" r="6.5"/><circle cx="4" cy="1" r="3"/></g>
+          <path id="lit"/>
+        </svg>
+        <div class="details">
+          <div class="line" id="moon-name"></div>
+          <div class="line quiet" id="moon-lit"></div>
+          <div class="line quiet" id="moon-next"></div>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="renderer.js"></script>
 </body>

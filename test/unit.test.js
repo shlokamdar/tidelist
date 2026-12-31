@@ -101,3 +101,21 @@ test('new tasks are sent as date-only values', () => withClient(async (client, m
   assert.deepEqual(mock.log[0].body.properties.Due, { date: { start: '2026-01-06' } });
   assert.equal(mock.log[0].version, '2026-03-11');
 }));
+
+test('moon: 31 Dec 2026 evening, and published new and full moons', () => {
+  const { moonAt, next } = require('../src/moon');
+  const m = moonAt(Date.parse('2026-12-31T19:00:00+05:30'));
+  assert.deepEqual([m.name, m.percent, m.waxing, m.next], ['Waning crescent', 42, false, 'New moon in 8 days']);
+  for (const [angle, when] of [[0, '2000-01-06T18:14Z'], [180, '2000-01-21T04:40Z'], [0, '2024-04-08T18:21Z'], [180, '2025-09-07T18:09Z'], [0, '2026-08-12T17:37Z'], [180, '2026-03-03T11:38Z']]) {
+    const real = Date.parse(when);
+    assert.ok(Math.abs(next(angle, real - 5 * 864e5) - real) < 10 * 60000, when);
+  }
+});
+
+test('moon: every six hours for two years gives a sensible answer', () => {
+  const { moonAt } = require('../src/moon');
+  for (let t = Date.parse('2027-01-01T00:00Z'), i = 0; i < 2 * 366 * 4; i++, t += 6 * 36e5) {
+    const m = moonAt(t);
+    assert.ok(m.name && m.lit >= 0 && m.lit <= 1 && m.nextAt > t && m.nextAt - t < 16 * 864e5, new Date(t).toISOString());
+  }
+});

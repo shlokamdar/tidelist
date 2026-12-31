@@ -1,7 +1,7 @@
 {
   "name": "notion-desk-widget",
   "productName": "Notion Desk Widget",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Today and Deadlines cards for the Windows desktop, backed by Notion",
   "main": "src/main.js",
   "private": true,
@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test test/unit.test.js",
     "test:app": "node test/app.test.js",
-    "package": "npm install --no-save --force --os=win32 --cpu=x64 koffi && node scripts/package.js"
+    "helper": "cargo build --release --locked --target x86_64-pc-windows-gnu --manifest-path helper/Cargo.toml",
+    "package": "npm run helper && npm install --no-save --force --os=win32 --cpu=x64 koffi && node scripts/package.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

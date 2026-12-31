@@ -3,6 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createClient, parseListLink } = require('./notion');
 const { createModel } = require('./model');
+const { createMedia } = require('./media');
 const { createStore } = require('./store');
 const { localDay } = require('./dates');
 const desktop = require('./desktop');
@@ -20,6 +21,7 @@ let settings = {};
 let key = null;          // stays in this process
 let client = null;
 let model = null;
+let media = null;
 let setupOpen = false;
 let raised = false;      // brought to the front on request, until it loses focus
 let quitting = false;
@@ -33,7 +35,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => showWidget());
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; media?.stop(); });
   app.on('window-all-closed', () => { /* stay in the tray */ });
   app.whenReady().then(start);
 }
@@ -51,13 +53,17 @@ async function start() {
   if (connected()) startModel(store.cache());
   keepAutoStart();
 
+  const helperDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../helper/target/x86_64-pc-windows-gnu/release');
+  media = createMedia({ helper: path.join(helperDir, 'media-helper.exe'), onChange: pushMedia });
+  if (settings.musicAndMoon !== false) media.start();
+
   registerIpc();
   createTray();
   createWindow();
 
   setInterval(refresh, REFRESH_MS);
   setInterval(() => { if (localDay() !== today) { today = localDay(); push(); refresh(); } }, 20000);
-  powerMonitor.on('resume', onWake);
+  powerMonitor.on('resume', () => { onWake(); pushMedia(); });
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, () => { place(); push(); });
 }
 
@@ -183,6 +189,8 @@ function push() {
   });
 }
 
+function pushMedia() { win?.webContents.send('media', media.view()); }
+
 // ---------- tray ----------
 
 function createTray() {
@@ -201,6 +209,7 @@ function trayItems() {
     { label: 'Open list in Notion', enabled: connected(), click: openList },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.autoStart, click: (item) => setAutoStart(item.checked) },
+    { label: 'Show music and moon', type: 'checkbox', checked: settings.musicAndMoon !== false, click: (item) => setMusicAndMoon(item.checked) },
     { label: 'Reset position', click: resetPosition },
     { label: 'Change Notion key', click: openSetup },
     { type: 'separator' },
@@ -221,6 +230,14 @@ function openSetup() {
   setupOpen = true;
   push();
   showWidget();
+}
+
+function setMusicAndMoon(on) {
+  settings.musicAndMoon = on;
+  store.saveSettings(settings);
+  if (on) media.start(); else media.stop();
+  pushMedia();
+  updateTray();
 }
 
 function setAutoStart(on) {
@@ -249,7 +266,8 @@ function registerIpc() {
   });
   const notConnected = { ok: false, message: 'Connect Notion first.' };
 
-  on('ready', push);
+  on('ready', () => { push(); pushMedia(); });
+  on('press', (command) => media.press(command));
   on('refresh', refresh);
   on('menu', () => tray?.popUpContextMenu());
   on('open-list', openList);

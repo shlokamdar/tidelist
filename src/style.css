@@ -69,4 +69,22 @@ button:not(:disabled) { cursor: pointer; }
 .banner { padding: 11px 0; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--line); }
 .banner .link { margin-left: 6px; }
 .help { padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 22px; }
-@media (prefers-reduced-motion: reduce) { .bar { animation: none; } }
+
+#extra { display: grid; padding: 22px 26px; }
+.layer { grid-area: 1 / 1; min-width: 0; display: flex; align-items: center; gap: 16px; transition: opacity 1.2s, visibility 1.2s; }
+.layer.off { opacity: 0; visibility: hidden; }
+.art { width: 72px; height: 72px; flex: none; }
+.art canvas, .art svg { display: block; width: 72px; height: 72px; border-radius: 12px; }
+#extra svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#no-art { border: 1px solid var(--line); }
+.details { flex: 1; min-width: 0; }
+.line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.details .quiet { font-size: 14px; line-height: 20px; min-height: 20px; }
+.controls { display: flex; gap: 6px; margin: 2px 0 -4px -6px; }
+.controls button { width: 32px; height: 32px; border-radius: 8px; }
+.controls button:hover:enabled { background: var(--line); }
+.controls svg { display: block; width: 22px; height: 22px; margin: 5px; }
+.controls button:disabled { opacity: .3; }
+#moon .dark { stroke-opacity: .35; stroke-width: 1; }
+#moon g { stroke-opacity: .55; stroke-width: 1; }
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; } .layer { transition: none; } }

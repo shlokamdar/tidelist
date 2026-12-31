@@ -1,6 +1,6 @@
 // Starts the real app with a throwaway data folder and Notion calls sent to the
 // local mock. The shipped code has no switch for this: it all happens here.
-const { app, net, safeStorage, session, shell } = require('electron');
+const { app, nativeImage, net, Tray, safeStorage, session, shell } = require('electron');
 
 app.setPath('userData', process.env.TEST_DATA);
 globalThis.t = { base: process.env.TEST_BASE, login: [], opened: [], outside: [] };
@@ -13,6 +13,33 @@ if (process.env.TEST_NOW) {
     static now() { return RealDate.now() + shift; }
   };
 }
+// A stand-in for media-helper.exe. TEST_NO_HELPER leaves the real call in, which fails here.
+const childProcess = require('node:child_process');
+if (!process.env.TEST_NO_HELPER) {
+  const { EventEmitter } = require('node:events');
+  const { PassThrough } = require('node:stream');
+  Object.assign(t, { pressed: [], helpers: 0, running: 0 });
+  childProcess.spawn = () => {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
+    child.stdin.on('data', (d) => t.pressed.push(String(d).trim()));
+    child.stdin.on('finish', () => { t.running--; });
+    t.helpers++;
+    t.running++;
+    t.send = (song) => child.stdout.write(`${JSON.stringify({ song })}\n`);
+    t.crash = () => child.emit('exit', 1);
+    return child;
+  };
+}
+// Five quiet minutes pass in three seconds.
+const realTimeout = setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms === 5 * 60 * 1000 ? 3000 : ms, ...a);
+t.picture = (w, h) => {
+  const px = Buffer.alloc(w * h * 4, 255);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([150 - (y * 90) / h, 90 + (x * 60) / w, 60 + (x * 160) / w], (y * w + x) * 4);
+  return nativeImage.createFromBitmap(px, { width: w, height: h }).toPNG().toString('base64');
+};
+const setMenu = Tray.prototype.setContextMenu;
+Tray.prototype.setContextMenu = function (menu) { t.menu = menu; return setMenu.call(this, menu); };
 const realFetch = net.fetch.bind(net);
 net.fetch = (url, options) => {
   if (!url.startsWith('https://api.notion.com/v1/')) t.outside.push(url);

@@ -16,6 +16,8 @@ The app was built on a Linux cloud machine, so these have **not** been seen work
 7. The deadline date field shows day/month/year.
 8. The list refreshes after sleep. The wake signal was only simulated.
 
+9. Music in Brave: play, pause, skip, close the tab, a site with no art, and restart. The helper that reads Windows' media session was compiled and checked against Microsoft's definitions, but has **never been run**. Tests used a stand-in for it.
+
 ## What was blocked
 - **Starting the `.exe`:** the Wine version available here crashed three times. Running a different copy was blocked by a safety check. Instead, the packaged code was started with Linux Electron, and the contents of the Windows folder were checked.
 - **Notion's docs site and API:** not reachable from here. The API details come from Notion's official JavaScript SDK (5.35.2) and search results from developers.notion.com.
@@ -28,4 +30,7 @@ The app was built on a Linux cloud machine, so these have **not** been seen work
 - The last saved list (`tasks.json`) is plain text in the app's data folder. The key is not in it.
 - `koffi` is the only runtime dependency. Electron cannot place a window behind others, so it is used to call Windows for that.
 - If Notion times out while saving, the app says "Not saved" and keeps your text. In rare cases Notion did save it, so check before pressing Enter again.
+- Music: no npm package was a good fit (no controls, or a large closed binary from one author with few users). `helper/` is about 170 lines of Rust on Microsoft's own `windows` library. It talks to the app over a private pipe and has no network or file code.
+- After the tab closes or music pauses, the last song stays with its buttons greyed for the rest of the 5 minutes, then the moon shows.
+- The moon is worked out for right now, not for a fixed hour tonight. A quarter's name (such as "Last quarter") is used within 12 hours of the exact moment.
 - `Area` is not set for tasks added from the widget.

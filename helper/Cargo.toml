@@ -1,0 +1,15 @@
+[package]
+name = "media-helper"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+# Microsoft's own Rust library for Windows is the only dependency.
+[dependencies]
+windows = { version = "0.101", features = ["Foundation", "Media_Control", "Storage_Streams"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
