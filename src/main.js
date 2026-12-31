@@ -98,7 +98,7 @@ async function start() {
   createTray();
   runServices();
   if (settings.setupDone) createWindow(); else openPanel();
-  desktop.keep(() => win);
+  desktop.keep(() => win, () => raised);
 
   powerMonitor.on('resume', () => { onWake(); push(); });
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, () => { place(); push(); });

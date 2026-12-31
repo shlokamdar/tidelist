@@ -1,7 +1,7 @@
 {
   "name": "tidelist",
   "productName": "Tidelist",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Small task cards for the Windows desktop",
   "main": "src/main.js",
   "private": true,

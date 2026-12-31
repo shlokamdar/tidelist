@@ -213,7 +213,8 @@ function fakeWindows(iconsIn) {
     stack = stack.filter((x) => x !== h);
     const me = w.get(h);
     const firstNormal = () => { const i = stack.findIndex((x) => !w.get(x).top); return i < 0 ? stack.length : i; };
-    if (after === 1) { me.top = false; stack.push(h); if (w.get(stack.at(-2))?.cls === 'Progman' && h !== 20) stack.splice(-2, 2, h, stack.at(-2)); }
+    if (after === -2 || (after === 1 && me.top)) { me.top = false; stack.splice(firstNormal(), 0, h); } // as seen on Windows 11: only to the front of the apps
+    else if (after === 1) { me.top = false; stack.push(h); if (w.get(stack.at(-2))?.cls === 'Progman' && h !== 20) stack.splice(-2, 2, h, stack.at(-2)); }
     else if (after === -1) { me.top = true; stack.unshift(h); }
     else { me.top = w.get(after).top; stack.splice(stack.indexOf(after) + 1, 0, h); }
     if (after === 0) stack.splice(firstNormal(), 0, h);
@@ -335,4 +336,40 @@ test('the cards stay in front of the wallpaper even where "the back" is behind i
   keeper.look();
   keeper.look();
   assert.ok(f.inFrontOf(30, 20) && f.inFrontOf(40, 30));
+});
+
+test('the cards go back behind the apps when Win+D is pressed again, or if anything else brings them forward', () => {
+  const { createKeeper } = require('../src/desktop');
+  const f = fakeWindows(20);
+  let raised = false;
+  const keeper = createKeeper(f.api, () => 30, () => raised);
+  keeper.settle();
+  f.showDesktop(20);
+  keeper.look();
+  f.openApp(41, 20);
+  keeper.look();
+  assert.ok(f.inFrontOf(40, 30) && f.inFrontOf(41, 30) && f.inFrontOf(30, 20));
+  f.raise(30);
+  f.click(41);
+  keeper.look();
+  assert.ok(f.inFrontOf(40, 30) && f.inFrontOf(41, 30));
+  raised = true; // "Show" in the tray is meant to bring them forward
+  f.raise(30);
+  keeper.look();
+  assert.ok(f.inFrontOf(30, 41));
+});
+
+test('the cards go back even if Windows names the taskbar as in use when the apps return', () => {
+  const { createKeeper } = require('../src/desktop');
+  const f = fakeWindows(20);
+  const keeper = createKeeper(f.api, () => 30);
+  keeper.settle();
+  f.showDesktop(20);
+  keeper.look();
+  for (let i = 0; i < 10; i++) keeper.look();
+  assert.ok(f.inFrontOf(30, 20), 'stays while the desktop shows');
+  f.openApp(40, 20);
+  f.click(10);
+  keeper.look();
+  assert.ok(f.inFrontOf(40, 30) && f.inFrontOf(30, 20));
 });

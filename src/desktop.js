@@ -5,6 +5,8 @@
 // If anything here is unavailable the cards still work as a normal window.
 const HWND_BOTTOM = 1;
 const HWND_TOPMOST = -1;
+const HWND_NOTOPMOST = -2;
+const TRIES = 10;
 const FLAGS = 0x0001 | 0x0002 | 0x0010 | 0x0200; // NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
 const GW_HWNDNEXT = 2; // the window behind
 const GW_HWNDPREV = 3; // the window in front
@@ -63,8 +65,9 @@ function loadUser32() {
 }
 
 // api: the calls above. card: gives the handle of the cards' window, or 0.
-function createKeeper(api, card) {
+function createKeeper(api, card, raised = () => false) {
   let lifted = false;
+  let tries = 0; // how often the cards were sent back without it working
   const history = []; // what the windows did lately, for the report
 
   // The window that holds the desktop icons: Progman, or a WorkerW.
@@ -81,12 +84,20 @@ function createKeeper(api, card) {
     return false;
   }
 
+  const isApp = (h) => api.visible(h) && !api.minimised(h) && !api.topmost(h) && !api.helper(h)
+    && !api.cloaked(h) && !SHELL.has(api.className(h));
+
+  // Are the cards in front of an app that is in front of the desktop?
+  function overApps(me, icons) {
+    for (let h = api.behind(me), n = 0; h && h !== icons && n < 2000; h = api.behind(h), n++) if (isApp(h)) return true;
+    return false;
+  }
+
   // Is an app being used? One that the desktop covers does not count: right
   // after Win+D, Windows can still name the covered app as the one in use.
   function appInFront(me, icons) {
     const h = api.foreground();
-    return !!h && h !== me && api.visible(h) && !api.minimised(h) && !api.topmost(h) && !api.helper(h)
-      && !api.cloaked(h) && !SHELL.has(api.className(h)) && !isBehind(h, icons);
+    return !!h && h !== me && isApp(h) && !isBehind(h, icons);
   }
 
   // In front of the desktop, but behind the taskbar and everything else on top.
@@ -102,6 +113,8 @@ function createKeeper(api, card) {
 
   // Behind every app, but never behind the desktop itself.
   function sendBack(me, icons) {
+    // In two steps: from "always on top", Windows only goes as far as in front of the apps.
+    if (api.topmost(me)) api.put(me, HWND_NOTOPMOST);
     api.put(me, HWND_BOTTOM);
     if (!icons || !isBehind(me, icons)) return;
     const next = api.inFront(icons);
@@ -114,11 +127,16 @@ function createKeeper(api, card) {
     const icons = desktop();
     const covered = !!icons && isBehind(me, icons);
     const busy = !!icons && appInFront(me, icons);
-    note(me, icons, covered, busy);
-    if (lifted && (busy || !icons)) {
+    const over = !!icons && !lifted && !covered && !raised() && overApps(me, icons);
+    if (!over) tries = 0;
+    note(me, icons, covered, busy, over);
+    if (lifted && (busy || !icons || overApps(me, icons))) { // the apps are back
       sendBack(me, icons);
       lifted = false;
     } else if (covered && busy) {
+      sendBack(me, icons);
+    } else if (over && tries < TRIES) {
+      tries++;
       sendBack(me, icons);
     } else if (covered && !busy) {
       lift(me, icons);
@@ -127,15 +145,15 @@ function createKeeper(api, card) {
   }
 
   // Only kinds of windows are noted, never their titles.
-  function note(me, icons, covered, busy) {
+  function note(me, icons, covered, busy, over) {
     const name = (h) => (h ? api.className(h) : 'none');
     const front = api.foreground();
     const last = history.at(-1);
-    const state = [front, icons, covered, busy, lifted, api.minimised(me), api.topmost(me)].join();
+    const state = [front, icons, covered, busy, over, lifted, api.minimised(me), api.topmost(me)].join();
     if (last?.state === state) return;
     const list = [];
     for (let h = icons || me, n = 0; h && n < 12; h = api.inFront(h)) if (api.visible(h)) { list.unshift(`${h === me ? 'CARDS' : name(h)}${api.topmost(h) ? '^' : ''}${api.minimised(h) ? '_' : ''}`); n++; }
-    history.push({ state, line: `${new Date().toISOString().slice(11, 23)} in use: ${name(front)} | icons: ${name(icons)} | covered ${covered} app ${busy} lifted ${lifted} | cards minimised ${api.minimised(me)} top ${api.topmost(me)} | front to back: ${list.join(' > ')}` });
+    history.push({ state, line: `${new Date().toISOString().slice(11, 23)} in use: ${name(front)} | icons: ${name(icons)} | covered ${covered} app ${busy} over apps ${over} lifted ${lifted} | cards minimised ${api.minimised(me)} top ${api.topmost(me)} | front to back: ${list.join(' > ')}` });
     if (history.length > 40) history.shift();
   }
 
@@ -155,13 +173,13 @@ let keeper = null;
 let problem = '';
 
 // Starts keeping the window that `current` returns in its place.
-function keep(current) {
+function keep(current, raised) {
   const api = loadUser32();
   if (!api) { problem ||= 'Windows calls are not available.'; return; }
   keeper = createKeeper(api, () => {
     const win = current();
     return win && !win.isDestroyed() && win.isVisible() ? Number(win.getNativeWindowHandle().readBigInt64LE(0)) : 0;
-  });
+  }, raised);
   setInterval(() => { try { keeper.look(); } catch (err) { problem = String(err?.message || err); } }, LOOK_MS);
 }
 
