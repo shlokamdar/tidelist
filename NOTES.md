@@ -23,7 +23,7 @@ The app was built on a Linux cloud machine, so these need checking on Windows. S
 
 ## Download page and releases
 - The page is in `docs/`, served by GitHub Pages (Settings > Pages > branch `main`, folder `/docs`). Its pictures are the real cards with sample content.
-- The zip is not in the repo. Attach it to a GitHub release as `Tidelist-windows.zip`; the page always links to the latest release.
+- The zip is not in the repo. Attach it to a GitHub release as `Tidelist-<version>-windows.zip`, then update the version in the download links in `README.md` and `docs/index.html`.
 
 ## What was blocked
 - **Starting the `.exe`:** the Wine version available here crashed three times. Running a different copy was blocked by a safety check. Instead, the packaged code was started with Linux Electron, and the contents of the Windows folder were checked.
