@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` (or 3) run one part each, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (3, 4) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -22,10 +22,33 @@ async function launch(extra = {}, args = []) {
     // Linux takes the locale from here; on Windows the app's own `lang` switch sets it.
     env: { ...process.env, LANGUAGE: 'en_GB', TEST_DATA: data, TEST_BASE: mock.base, ...extra }
   });
-  const page = await app.firstWindow();
-  page.setDefaultTimeout(6000);
-  await page.waitForSelector('.card:not([hidden])');
-  return { app, page };
+  const opened = { app, page: null, panel: null };
+  const add = (p) => { p.setDefaultTimeout(6000); if (p.url().includes('panel.html')) opened.panel = p; else opened.page = p; };
+  add(await app.firstWindow());
+  app.on('window', (p) => { p.waitForURL(/html/).then(() => add(p), () => {}); });
+  if (opened.page) await opened.page.waitForSelector('.card:not([hidden])');
+  else await opened.panel.waitForSelector('#title:not(:empty)');
+  return opened;
+}
+async function openPanel(tab) {
+  s.panel = null;
+  await s.page.evaluate((t) => window.widget.openPanel(t), tab);
+  await until(() => s.panel, 'panel');
+  await s.panel.waitForSelector('#content > *');
+  return s.panel;
+}
+// Goes through the start screen from wherever it is.
+async function finishSetup() {
+  const p = s.panel;
+  for (let i = 0; i < 5 && !p.isClosed(); i++) { await p.click('#next').catch(() => {}); await sleep(250); }
+  await until(() => s.page, 'widget');
+  await s.page.waitForSelector('.card:not([hidden])');
+}
+async function chooseNotion(p, key = GOOD_KEY) {
+  await p.check('input[value="notion"]');
+  await p.fill('#list-link', LINK);
+  await p.fill('#key', key);
+  await p.press('#key', 'Enter');
 }
 const shot = async (page, name) => { await sleep(150); await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground: true }); };
 const names = (page, list = 'today-list') => page.locator(`#${list} .name`).allTextContents();
@@ -51,34 +74,32 @@ let half = 1;
 const test = (name, fn) => tests.push([name, fn, half]);
 let s;
 
-test('first run asks for the key; a wrong key is refused and not saved', async () => {
+test('first run: On this laptop is preselected; a wrong key is refused and not saved', async () => {
   s = await launch();
-  assert.ok(await s.page.locator('#setup').isVisible());
-  await shot(s.page, '01-setup');
-  await s.page.fill('#list-link', LINK);
-  await s.page.fill('#key', 'ntn_wrong_key_123456');
-  await s.page.press('#key', 'Enter');
-  await s.page.waitForSelector('#setup-error:not([hidden])');
-  assert.match(await s.page.textContent('#setup-error'), /did not accept/);
-  await shot(s.page, '02-wrong-key');
+  assert.ok(await s.panel.isChecked('input[value="laptop"]'));
+  await shot(s.panel, '01-start');
+  await chooseNotion(s.panel, 'ntn_wrong_key_123456');
+  await s.panel.waitForSelector('#connect-error:not([hidden])');
+  assert.match(await s.panel.textContent('#connect-error'), /did not accept/);
   assert.ok(!fs.existsSync(path.join(data, 'key.bin')));
 });
 
 test('a key that cannot see the list explains what to do', async () => {
   mock.noAccess = true;
-  await s.page.fill('#key', GOOD_KEY);
-  await s.page.press('#key', 'Enter');
-  await until(async () => /cannot see/.test(await s.page.textContent('#setup-error')), 'access message');
-  await shot(s.page, '03-no-access');
+  await s.panel.fill('#key', GOOD_KEY);
+  await s.panel.press('#key', 'Enter');
+  await until(async () => /cannot see/.test(await s.panel.textContent('#connect-error')), 'access message');
+  await shot(s.panel, '03-no-access');
   mock.noAccess = false;
 });
 
 test('a good key connects, turns on Start with Windows and is stored encrypted only', async () => {
   mock.tasks = sample();
-  await s.page.press('#key', 'Enter');
-  await s.page.waitForSelector('#today:not([hidden])');
-  assert.equal(await s.page.inputValue('#key'), '');
+  await s.panel.press('#key', 'Enter');
+  await s.panel.waitForSelector('#notion-form', { state: 'detached' });
   assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'settings.json'))).dataSourceId, DATA_SOURCE);
+  await finishSetup();
+  await until(async () => (await names(s.page)).length === 3, 'list');
   assert.deepEqual(await names(s.page), ['Sample: reply to emails', 'Sample: revise one topic', 'Sample: finish draft']);
   assert.deepEqual(await s.page.locator('#deadline-list .when').allTextContents(), ['2 days', '6 days', '3 weeks']);
   const login = await s.app.evaluate(() => globalThis.t.login);
@@ -247,10 +268,13 @@ test('a key that stops working shows Change key; setup can be cancelled', async 
   await refresh(s.page);
   await until(async () => (await s.page.textContent('#banner-action')) === 'Change key', 'auth banner');
   await shot(s.page, '11-key-rejected');
+  s.panel = null;
   await s.page.click('#banner-action');
-  await s.page.waitForSelector('#setup:not([hidden])');
-  await s.page.click('#setup-cancel');
-  await s.page.waitForSelector('#today:not([hidden])');
+  await until(() => s.panel, 'settings open');
+  await s.panel.click('#change-key');
+  await s.panel.waitForSelector('#notion-form');
+  assert.equal(await s.panel.inputValue('#key'), '');
+  await s.panel.close();
 });
 
 test('only Notion was contacted, and quitting works', async () => {
@@ -262,10 +286,9 @@ half = 2;
 async function connect() {
   mock.tasks = sample();
   s = await launch();
-  await s.page.fill('#list-link', LINK);
-  await s.page.fill('#key', GOOD_KEY);
-  await s.page.press('#key', 'Enter');
-  await s.page.waitForSelector('#today:not([hidden])');
+  await chooseNotion(s.panel);
+  await s.panel.waitForSelector('#notion-form', { state: 'detached' });
+  await finishSetup();
   await s.app.close();
 }
 test('connect (part 2)', connect);
@@ -450,6 +473,146 @@ test('all three cards fit a small laptop screen at 150%', async () => {
   const w = await s.app.evaluate(({ BrowserWindow, screen }) => ({ b: BrowserWindow.getAllWindows()[0].getBounds(), a: screen.getPrimaryDisplay().workArea }));
   assert.ok(w.b.y + w.b.height <= w.a.y + w.a.height);
   await shot(s.page, '24-small-screen');
+  await s.app.close();
+});
+
+half = 4;
+const local = () => JSON.parse(fs.readFileSync(path.join(data, 'laptop-tasks.json'))).tasks;
+const said = (p, re) => until(async () => re.test(await p.textContent('#message')), String(re));
+const addTask = async (title) => {
+  await s.page.fill('#task-title', title);
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await s.page.inputValue('#task-title')) === '', `added ${title}`);
+};
+
+test('new user: tasks are saved on the laptop, with no contact with Notion', async () => {
+  const calls = mock.log.length;
+  fs.renameSync(data, `${data}-other`); // a truly empty folder
+  fs.mkdirSync(data);
+  s = await launch();
+  await finishSetup();
+  assert.deepEqual(await names(s.page), ['Nothing left for today']);
+  await addTask('Buy milk');
+  await addTask('Water plants');
+  await s.page.click('#deadline-open');
+  await s.page.fill('#deadline-title', 'Essay');
+  await s.page.fill('#deadline-date', day(1));
+  await s.page.click('#deadline-save');
+  await until(async () => (await names(s.page, 'deadline-list'))[0] === 'Essay', 'deadline');
+  assert.deepEqual(local().map((t) => [t.title, t.due, t.type, t.done]), [['Buy milk', day(0), 'To-do', false], ['Water plants', day(0), 'To-do', false], ['Essay', day(1), 'Deadline', false]]);
+  await s.page.locator('.box').first().click();
+  await until(() => local()[0].done, 'done in the file');
+  await s.page.click('text=Undo');
+  await until(() => !local()[0].done, 'undone in the file');
+  assert.equal(mock.log.length, calls);
+  assert.equal(await s.page.evaluate(() => fetch('https://api.notion.com/v1/users').then(() => 'ok', () => 'blocked')), 'blocked');
+});
+
+test('laptop tasks survive a restart', async () => {
+  await s.app.close();
+  s = await launch();
+  await until(async () => (await names(s.page)).includes('Buy milk'), 'tasks back');
+});
+
+test('export, then import adds only what is new and changes nothing', async () => {
+  const p = await openPanel('data');
+  const file = path.join(data, 'export.json');
+  await s.app.evaluate((_e, f) => { globalThis.t.file = f; }, file);
+  await p.click('#export');
+  await said(p, /Saved as export.json/);
+  const saved = JSON.parse(fs.readFileSync(file));
+  assert.equal(saved.tasks.length, 3);
+  saved.tasks[0].title = 'Changed elsewhere';
+  saved.tasks.push({ title: '<i>From a friend</i>', due: day(0), type: 'To-do', area: 'Uni' }, { nonsense: true });
+  fs.writeFileSync(file, JSON.stringify(saved));
+  await p.click('#import');
+  await said(p, /1 added, 2 already here, 1 differ/);
+  assert.equal(local()[0].title, 'Buy milk');
+  assert.equal(local().length, 4);
+  assert.ok((await names(s.page)).includes('<i>From a friend</i>'));
+  const before = fs.readFileSync(path.join(data, 'laptop-tasks.json'), 'utf8');
+  fs.writeFileSync(file, '{broken');
+  await p.click('#import');
+  await said(p, /Nothing was imported/);
+  assert.equal(fs.readFileSync(path.join(data, 'laptop-tasks.json'), 'utf8'), before);
+});
+
+test('restore a backup, and undo the restore', async () => {
+  fs.mkdirSync(path.join(data, 'backups'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'backups', `tasks-${day(-1)}.json`), JSON.stringify({ tasks: [{ title: 'From yesterday' }] }));
+  await s.panel.close();
+  const p = await openPanel('data');
+  await p.selectOption('#backup', `tasks-${day(-1)}.json`);
+  await p.click('#restore');
+  await shot(p, '30-data');
+  await p.click('#restore-yes');
+  await said(p, /Restored. 1 unfinished task/);
+  await until(async () => (await names(s.page))[0] === 'From yesterday', 'restored list shows');
+  await p.selectOption('#backup', 'before-last-restore.json');
+  await p.click('#restore');
+  await p.click('#restore-yes');
+  await until(() => local().length === 4, 'back again');
+});
+
+test('switch to Notion and copy unfinished tasks; originals stay; repeating adds no doubles', async () => {
+  mock.tasks = [mock.page({ id: 'n1', title: 'Already in Notion', due: day(0) }), mock.page({ id: 'n2', title: 'Buy milk', due: day(0) })];
+  const p = s.panel;
+  await chooseNotion(p);
+  await p.waitForSelector('#offer');
+  assert.match(await p.textContent('#offer'), /3 unfinished tasks on this laptop/);
+  assert.equal(mock.tasks.length, 2); // nothing copied before saying yes
+  await shot(p, '31-copy-offer');
+  await p.click('#copy');
+  await said(p, /3 copied to Notion/);
+  assert.equal(mock.tasks.length, 5);
+  assert.equal(mock.tasks.find((t) => /friend/.test(t.properties.Task.title[0].plain_text)).properties.Area.select.name, 'Uni');
+  assert.equal(local().length, 4);
+  await until(async () => (await names(s.page)).includes('Already in Notion'), 'Notion list shows');
+  await p.check('input[value="laptop"]');
+  await p.waitForSelector('#offer');
+  assert.match(await p.textContent('#offer'), /1 unfinished task in Notion/);
+  await p.click('#copy');
+  await said(p, /1 copied to this laptop/);
+  assert.equal(mock.tasks.length, 5);
+  assert.equal(local().length, 5);
+  const calls = mock.log.length;
+  await addTask('Back on the laptop');
+  await refresh(s.page);
+  await sleep(500);
+  assert.equal(mock.log.length, calls, 'Notion is left alone');
+  await p.check('input[value="notion"]'); // the saved key still works
+  await p.waitForSelector('#offer');
+  assert.match(await p.textContent('#offer'), /1 unfinished task on this laptop/);
+  await p.check('input[value="laptop"]');
+  await s.app.close();
+});
+
+test('a damaged file falls back to the newest backup and is kept', async () => {
+  fs.writeFileSync(path.join(data, 'laptop-tasks.json'), '{"tasks":[{"tit');
+  for (const f of fs.readdirSync(path.join(data, 'backups'))) if (f !== `tasks-${day(-1)}.json`) fs.rmSync(path.join(data, 'backups', f));
+  s = await launch();
+  await until(async () => /was damaged/.test(await s.page.textContent('#banner-text')), 'notice');
+  assert.deepEqual(await names(s.page), ['From yesterday']);
+  assert.ok(fs.readdirSync(data).some((f) => f.startsWith('laptop-tasks.damaged-')));
+  await s.page.click('#banner-action');
+  await until(() => s.page.locator('#banner').isHidden(), 'dismissed');
+  await s.app.close();
+});
+
+test('the setup from version 1 keeps working', async () => {
+  fs.rmSync(data, { recursive: true });
+  fs.renameSync(`${data}-other`, data);
+  mock.tasks = sample();
+  const old = path.join(data, 'settings.json');
+  const saved = JSON.parse(fs.existsSync(old) ? fs.readFileSync(old) : '{}');
+  if (!saved.dataSourceId) { s = await launch(); await chooseNotion(s.panel); await s.panel.waitForSelector('#notion-form', { state: 'detached' }); await finishSetup(); await s.app.close(); }
+  const v2 = JSON.parse(fs.readFileSync(old));
+  fs.writeFileSync(old, JSON.stringify({ autoStart: true, listUrl: v2.listUrl, dataSourceId: v2.dataSourceId, position: { x: 200, y: 90 } }));
+  s = await launch();
+  assert.equal(s.panel, null);
+  await until(async () => (await names(s.page)).length === 3, 'Notion tasks');
+  const b = await bounds(s.app);
+  assert.deepEqual([b.x, b.y], [200, 90]);
   await s.app.close();
 });
 

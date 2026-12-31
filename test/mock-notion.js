@@ -8,7 +8,7 @@ const DATA_SOURCE = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const LINK = `https://app.notion.com/p/${DATABASE}?v=66666666222233334444555555555555`;
 const GOOD_KEY = 'ntn_mock_key_for_tests_only';
 
-function page({ id, title, done = false, due = null, type = 'To-do' }) {
+function page({ id, title, done = false, due = null, type = 'To-do', area = null }) {
   return {
     object: 'page', id,
     properties: {
@@ -16,7 +16,7 @@ function page({ id, title, done = false, due = null, type = 'To-do' }) {
       Done: { type: 'checkbox', checkbox: done },
       Due: { type: 'date', date: due ? { start: due, end: null, time_zone: null } : null },
       Type: { type: 'select', select: type ? { name: type } : null },
-      Area: { type: 'select', select: null }
+      Area: { type: 'select', select: area ? { name: area } : null }
     }
   };
 }
@@ -62,7 +62,7 @@ async function startMock({ pageLimit = 100 } = {}) {
     if (req.method === 'POST' && req.url === '/v1/pages') {
       if (body.parent.data_source_id !== DATA_SOURCE) return error(400, 'validation_error');
       const p = body.properties;
-      const made = page({ id: `new-${nextId++}`, title: p.Task.title[0].text.content, due: p.Due.date.start, type: p.Type.select.name });
+      const made = page({ id: `new-${nextId++}`, title: p.Task.title[0].text.content, due: p.Due?.date.start, type: p.Type?.select.name, area: p.Area?.select.name });
       mock.tasks.push(made);
       return send(200, made);
     }

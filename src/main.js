@@ -1,8 +1,11 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, dialog, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createClient, parseListLink } = require('./notion');
-const { createModel } = require('./model');
+const { createLocal } = require('./local');
+const { createTasks } = require('./tasks');
+const { writeSafe } = require('./files');
 const { createMedia } = require('./media');
 const { createStore } = require('./store');
 const { localDay } = require('./dates');
@@ -10,38 +13,45 @@ const desktop = require('./desktop');
 
 const KEY_PAGE_URL = 'https://www.notion.so/profile/integrations';
 const PAGE = pathToFileURL(path.join(__dirname, 'index.html')).href;
-const REFRESH_MS = 5 * 60 * 1000;
+const PANEL = pathToFileURL(path.join(__dirname, 'panel.html')).href;
 const WIDTH = 372;
 const MARGIN = 36;
 
 let win = null;
+let panel = null;        // the "Open Tidelist" window
 let tray = null;
 let store = null;
 let settings = {};
 let key = null;          // stays in this process
 let client = null;
-let model = null;
+let local = null;
+let tasks = null;
+let testingKey = false;  // Notion may be contacted while a new key is tried
 let media = null;
-let setupOpen = false;
 let raised = false;      // brought to the front on request, until it loses focus
 let quitting = false;
 let height = 300;
 let placed = null;       // where we last put the window ourselves
 let today = localDay();
 
+// The app used to be called Notion Desk Widget. Whoever has that folder keeps using it.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const old = path.join(app.getPath('appData'), 'Notion Desk Widget');
+  app.setPath('userData', fs.existsSync(path.join(old, 'settings.json')) ? old : path.join(app.getPath('appData'), 'Tidelist'));
+}
 app.commandLine.appendSwitch('lang', 'en-GB'); // dates typed as dd/mm/yyyy
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWidget());
+  app.on('second-instance', () => (settings.setupDone ? showWidget() : openPanel()));
   app.on('before-quit', () => { quitting = true; media?.stop(); });
   app.on('window-all-closed', () => { /* stay in the tray */ });
   app.whenReady().then(start);
 }
 
 async function start() {
-  app.setAppUserModelId('notion-desk-widget');
+  app.setAppUserModelId('notion-desk-widget'); // kept, so Start with Windows has one entry only
   Menu.setApplicationMenu(null);
   lockDownNetwork();
 
@@ -49,8 +59,13 @@ async function start() {
   settings = store.settings();
   key = await store.loadKey();
   client = createClient({ fetch: (url, options) => net.fetch(url, options), getKey: () => key, getSource: () => settings.dataSourceId });
-  setupOpen = !connected();
-  if (connected()) startModel(store.cache());
+  local = createLocal(app.getPath('userData'));
+  if (settings.setupDone === undefined) {
+    // From before other storage existed: a working Notion connection stays as it is.
+    save({ setupDone: connected(), storage: connected() ? 'notion' : 'laptop' });
+  }
+  tasks = createTasks({ store, local, notion: client, settings: () => settings, saveSettings: save, onChange: push });
+  if (settings.setupDone) tasks.start();
   keepAutoStart();
 
   const helperDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../helper/target/x86_64-pc-windows-gnu/release');
@@ -59,18 +74,16 @@ async function start() {
 
   registerIpc();
   createTray();
-  createWindow();
+  if (settings.setupDone) createWindow(); else openPanel();
 
-  setInterval(refresh, REFRESH_MS);
   setInterval(() => { if (localDay() !== today) { today = localDay(); push(); refresh(); } }, 20000);
   powerMonitor.on('resume', () => { onWake(); pushMedia(); });
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, () => { place(); push(); });
 }
 
-function startModel(cache) {
-  model?.dispose();
-  model = createModel({ client, cache, saveCache: store.saveCache, onChange: push });
-  model.refresh();
+function save(patch) {
+  Object.assign(settings, patch);
+  store.saveSettings(settings);
 }
 
 const connected = () => !!key && !!settings.dataSourceId;
@@ -80,25 +93,67 @@ function openList() {
   if (link) shell.openExternal(link.url);
 }
 
-function refresh() { return connected() ? model?.refresh() : undefined; }
+const notionOn = () => settings.storage === 'notion' && connected();
+
+function refresh() { return tasks?.refresh(); }
 
 function onWake() {
   // Wi-Fi often needs a few seconds after waking.
   for (const delay of [2000, 15000]) setTimeout(refresh, delay);
 }
 
-// The page itself may load only its own files. Notion is called from this process.
+// Pages may load only the app's own files. Notion is called from this process, and
+// only while it is in use.
 function lockDownNetwork() {
   const s = session.defaultSession;
   s.setSpellCheckerEnabled(false);
   s.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   s.setPermissionCheckHandler(() => false);
   s.webRequest.onBeforeRequest((details, done) => {
-    done({ cancel: !/^(file:|devtools:|https:\/\/api\.notion\.com\/)/.test(details.url) });
+    const notion = details.url.startsWith('https://api.notion.com/') && (settings.storage === 'notion' || testingKey);
+    done({ cancel: !notion && !/^(file|devtools):/.test(details.url) });
   });
 }
 
 // ---------- window ----------
+
+const webPreferences = () => ({
+  preload: path.join(__dirname, 'preload.js'),
+  contextIsolation: true, sandbox: true, nodeIntegration: false,
+  spellcheck: false, devTools: !app.isPackaged
+});
+
+function lockPage(w) {
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+// The ordinary window with the start screen and settings.
+function openPanel(tab) {
+  if (panel) {
+    if (tab) panel.webContents.send('panel-tab', tab);
+    panel.show();
+    panel.focus();
+    return;
+  }
+  panel = new BrowserWindow({
+    width: 920, height: 720, minWidth: 640, minHeight: 480, show: false,
+    title: 'Tidelist', backgroundColor: '#111A25', autoHideMenuBar: true,
+    ...(process.platform === 'win32' ? { icon: path.join(__dirname, 'icon.ico') } : {}),
+    webPreferences: webPreferences()
+  });
+  lockPage(panel);
+  panel.once('ready-to-show', () => panel.show());
+  panel.on('closed', () => { panel = null; });
+  panel.loadURL(PANEL + (tab ? `#${tab}` : ''));
+}
+
+function pushPanel() {
+  panel?.webContents.send('panel-state', {
+    setupDone: settings.setupDone, storage: settings.storage, connected: connected(), listUrl: settings.listUrl || '',
+    backups: settings.storage === 'laptop' ? local.backups() : [], autoStart: settings.autoStart !== false
+  });
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -106,18 +161,13 @@ function createWindow() {
     frame: false, transparent: true, hasShadow: false, thickFrame: false,
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: false,
-    title: 'Notion Desk Widget',
+    title: 'Tidelist',
     ...(process.platform === 'win32' ? { type: 'toolbar', icon: path.join(__dirname, 'icon.ico') } : {}),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true, sandbox: true, nodeIntegration: false,
-      spellcheck: false, devTools: !app.isPackaged
-    }
+    webPreferences: webPreferences()
   });
   place();
 
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  lockPage(win);
   win.webContents.on('render-process-gone', () => { if (!quitting) setTimeout(() => win?.reload(), 1000); });
 
   win.on('focus', () => { if (!raised) desktop.sendToBottom(win); });
@@ -136,8 +186,8 @@ function createWindow() {
 
   win.once('ready-to-show', () => {
     desktop.attachToDesktop(win);
-    if (setupOpen) showWidget();
-    else { win.showInactive(); desktop.sendToBottom(win); }
+    win.showInactive();
+    desktop.sendToBottom(win);
   });
   win.loadURL(PAGE);
 }
@@ -181,11 +231,8 @@ function showWidget() {
 function push() {
   if (!win) return;
   win.webContents.send('state', {
-    screen: setupOpen ? 'setup' : 'cards',
-    canCancel: connected(),
-    listUrl: settings.listUrl || '',
     maxHeight: maxHeight(),
-    ...(model ? model.view() : {})
+    ...tasks.view()
   });
 }
 
@@ -197,21 +244,22 @@ function createTray() {
   // Windows picks the right size out of the .ico for the current scaling.
   const icon = path.join(__dirname, 'icon.ico');
   tray = new Tray(process.platform === 'win32' ? icon : nativeImage.createEmpty());
-  tray.setToolTip('Notion Desk Widget');
+  tray.setToolTip('Tidelist');
   tray.on('click', showWidget);
   updateTray();
 }
 
 function trayItems() {
   return [
-    { label: 'Show', click: showWidget },
-    { label: 'Refresh', enabled: connected(), click: refresh },
-    { label: 'Open list in Notion', enabled: connected(), click: openList },
+    { label: 'Show', enabled: !!settings.setupDone, click: showWidget },
+    { label: 'Open Tidelist', click: () => openPanel() },
+    { label: 'Refresh', enabled: notionOn(), click: refresh },
+    { label: 'Open list in Notion', enabled: notionOn(), click: openList },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.autoStart, click: (item) => setAutoStart(item.checked) },
     { label: 'Show music and moon', type: 'checkbox', checked: settings.musicAndMoon !== false, click: (item) => setMusicAndMoon(item.checked) },
     { label: 'Reset position', click: resetPosition },
-    { label: 'Change Notion key', click: openSetup },
+    { label: 'Change Notion key', enabled: settings.storage === 'notion', click: () => openPanel('data') },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ];
@@ -223,12 +271,6 @@ function resetPosition() {
   delete settings.position;
   store.saveSettings(settings);
   place();
-  showWidget();
-}
-
-function openSetup() {
-  setupOpen = true;
-  push();
   showWidget();
 }
 
@@ -257,14 +299,15 @@ function keepAutoStart() {
 // ---------- messages from the page ----------
 
 function registerIpc() {
-  // Only our own window's main page may ask for anything.
-  const trusted = (e) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith('file:');
+  // Only the main pages of our own two windows may ask for anything.
+  const trusted = (e) => [win, panel].some((w) => w && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame) && e.senderFrame.url.startsWith('file:');
   const on = (name, fn) => ipcMain.on(name, (e, ...args) => { if (trusted(e)) fn(...args); });
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => {
     if (!trusted(e)) throw new Error('blocked');
     return fn(...args);
   });
-  const notConnected = { ok: false, message: 'Connect Notion first.' };
+  const model = () => tasks.model();
+  const off = { ok: false, message: 'Tasks are turned off.' };
 
   on('ready', () => { push(); pushMedia(); });
   on('press', (command) => media.press(command));
@@ -272,8 +315,9 @@ function registerIpc() {
   on('menu', () => tray?.popUpContextMenu());
   on('open-list', openList);
   on('open-key-page', () => shell.openExternal(KEY_PAGE_URL));
-  on('change-key', openSetup);
-  on('cancel-setup', () => { if (connected()) { setupOpen = false; push(); } });
+  on('open-panel', (tab) => openPanel(/^[a-z]+$/.test(tab) ? tab : undefined));
+  on('panel-ready', pushPanel);
+  on('dismiss-notice', () => tasks.dismissNotice());
   on('height', (px) => {
     if (!Number.isFinite(px) || px < 1) return;
     const next = Math.ceil(px);
@@ -281,10 +325,20 @@ function registerIpc() {
   });
 
   handle('connect', connect);
-  handle('add-task', (title) => (model ? model.addTask(title) : notConnected));
-  handle('add-deadline', (title, date) => (model ? model.addDeadline(title, date) : notConnected));
-  handle('tick', (id) => (model ? model.tick(String(id)) : notConnected));
-  handle('undo', (id) => (model ? model.undo(String(id)) : notConnected));
+  handle('add-task', (title) => (model() ? model().addTask(title) : off));
+  handle('add-deadline', (title, date) => (model() ? model().addDeadline(title, date) : off));
+  handle('tick', (id) => (model() ? model().tick(String(id)) : off));
+  handle('use-storage', async (kind) => {
+    if (!['laptop', 'notion'].includes(kind)) return { ok: false, message: 'Unknown choice.' };
+    if (kind === 'notion' && !connected()) return { ok: false, message: 'Connect Notion first.' };
+    return changed(await tasks.switchTo(kind));
+  });
+  handle('copy-across', async () => changed(await tasks.copyAcross()));
+  handle('export-tasks', exportTasks);
+  handle('import-tasks', importTasks);
+  handle('restore-backup', restoreBackup);
+  handle('finish-setup', finishSetup);
+  handle('undo', (id) => (model() ? model().undo(String(id)) : off));
 }
 
 async function connect(input, link) {
@@ -293,29 +347,85 @@ async function connect(input, link) {
   const list = parseListLink(link);
   if (!list) return { ok: false, message: 'That does not look like a Notion list link. In Notion, open the list and copy its link.' };
   let source;
-  let tasks;
+  let found;
+  testingKey = true;
   try {
     source = await client.findDataSource(list.id, candidate);
-    tasks = await client.listOpenTasks({ key: candidate, source });
+    found = await client.listOpenTasks({ key: candidate, source });
   } catch (err) {
     return { ok: false, kind: err.kind, message: err.kind ? err.message : 'Something went wrong. Try again.' };
+  } finally {
+    testingKey = false;
   }
   try {
     await store.saveKey(candidate);
   } catch {
     return { ok: false, message: 'Windows could not encrypt the key, so it was not saved.' };
   }
-  const firstTime = settings.autoStart === undefined;
   key = candidate;
-  settings.listUrl = list.url;
-  settings.dataSourceId = source;
-  store.saveSettings(settings);
-  setupOpen = false;
-  const cache = { tasks, savedAt: Date.now() };
-  store.saveCache(cache);
-  startModel(cache);
-  if (firstTime) setAutoStart(true);
+  save({ listUrl: list.url, dataSourceId: source });
+  store.saveCache({ tasks: found, savedAt: Date.now() });
+  if (settings.storage === 'notion') { await tasks.reopen(); return changed({ ok: true, copy: 0 }); }
+  return changed(await tasks.switchTo('notion'));
+}
+
+function changed(result) {
   updateTray();
   push();
+  pushPanel();
+  return result;
+}
+
+function finishSetup(options) {
+  save({ setupDone: true });
+  setAutoStart(options?.autoStart !== false);
+  tasks.start();
+  if (!win) createWindow(); else push();
+  updateTray();
+  pushPanel();
   return { ok: true };
+}
+
+// ---------- export, import and backups ----------
+
+async function exportTasks() {
+  const pick = await dialog.showSaveDialog(panel, {
+    title: 'Export tasks', defaultPath: path.join(app.getPath('documents'), `tidelist-tasks-${localDay()}.json`),
+    filters: [{ name: 'Tidelist tasks', extensions: ['json'] }]
+  });
+  if (pick.canceled || !pick.filePath) return { ok: false, message: '' };
+  try {
+    writeSafe(pick.filePath, await tasks.exportText());
+    return { ok: true, message: `Saved as ${path.basename(pick.filePath)}.` };
+  } catch (err) {
+    return { ok: false, message: `Not exported. ${err.kind ? err.message : 'The file could not be saved there.'}` };
+  }
+}
+
+async function importTasks() {
+  if (settings.storage !== 'laptop') return { ok: false, message: 'Import works when tasks are saved on this laptop.' };
+  const pick = await dialog.showOpenDialog(panel, { title: 'Import tasks', properties: ['openFile'], filters: [{ name: 'Tidelist tasks', extensions: ['json'] }] });
+  if (pick.canceled || !pick.filePaths.length) return { ok: false, message: '' };
+  try {
+    if (fs.statSync(pick.filePaths[0]).size > 20 * 1024 * 1024) throw new Error('too big');
+    const { added, same, different } = local.importText(fs.readFileSync(pick.filePaths[0], 'utf8'));
+    await tasks.reopen();
+    const parts = [`${added} added`];
+    if (same) parts.push(`${same} already here`);
+    if (different) parts.push(`${different} differ from yours, so yours were kept`);
+    return changed({ ok: true, message: `${parts.join(', ')}.` });
+  } catch {
+    return { ok: false, message: 'Nothing was imported. That file is not a Tidelist export.' };
+  }
+}
+
+async function restoreBackup(name) {
+  if (settings.storage !== 'laptop') return { ok: false, message: 'Backups are for tasks saved on this laptop.' };
+  try {
+    const count = local.restore(String(name));
+    await tasks.reopen();
+    return changed({ ok: true, message: `Restored. ${count} unfinished ${count === 1 ? 'task' : 'tasks'}. Your earlier list is under "Before the last restore".` });
+  } catch {
+    return { ok: false, message: 'Not restored. Your current list is unchanged.' };
+  }
 }

@@ -3,30 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Notion Desk Widget</title>
+  <title>Tidelist</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="app">
-    <section class="card" id="setup" aria-labelledby="setup-title" hidden>
-      <header><h1 id="setup-title">Connect Notion</h1></header>
-      <form id="setup-form" novalidate>
-        <p>Paste your key and the link to your list. The key is tested, then stored encrypted on this PC.</p>
-        <input id="key" type="password" aria-label="Notion key" placeholder="Notion key" autocomplete="off" spellcheck="false">
-        <input id="list-link" type="text" aria-label="Link to your list" placeholder="Link to your list" autocomplete="off" spellcheck="false">
-        <p class="message" id="setup-error" role="alert" hidden></p>
-        <div class="buttons">
-          <button class="primary" id="connect" type="submit">Connect</button>
-          <button id="setup-cancel" type="button" hidden>Cancel</button>
-        </div>
-        <ol class="help">
-          <li><button class="link" id="open-keys" type="button">Create a connection in Notion</button> and copy its key.</li>
-          <li>Open your list, choose ••• then Connections, and add it.</li>
-          <li>Copy the list’s link from Share.</li>
-        </ol>
-      </form>
-    </section>
-
     <section class="card" id="today" aria-labelledby="today-title" hidden>
       <header><h1 id="today-title">Today</h1><span id="note" role="status"></span></header>
       <div class="banner" id="banner" role="alert" hidden><span id="banner-text"></span><button class="link" id="banner-action" type="button"></button></div>

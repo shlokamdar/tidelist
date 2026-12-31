@@ -20,7 +20,8 @@ function toTask(page) {
     title: (p.Task?.title || []).map((t) => t.plain_text).join('').trim() || 'Untitled',
     done: p.Done?.checkbox === true,
     due: p.Due?.date?.start || null,
-    type: p.Type?.select?.name || null
+    type: p.Type?.select?.name || null,
+    area: p.Area?.select?.name || null
   };
 }
 
@@ -150,14 +151,15 @@ function createClient({ fetch, getKey, getSource, wait = sleep }) {
       return [...tasks.values()];
     },
 
-    async addTask({ title, due, type }) {
+    async addTask({ title, due, type, area }) {
       return toTask(await request('POST', 'pages', {
         parent: { type: 'data_source_id', data_source_id: getSource() },
         properties: {
           Task: { title: [{ type: 'text', text: { content: title } }] },
           Done: { checkbox: false },
-          Due: { date: { start: due } }, // date only: no time, no time zone
-          Type: { select: { name: type } }
+          ...(due ? { Due: { date: { start: due } } } : {}), // a plain date stays a plain date
+          ...(type ? { Type: { select: { name: type } } } : {}),
+          ...(area ? { Area: { select: { name: area } } } : {})
         }
       }));
     },

@@ -6,7 +6,6 @@ const MAX_DEADLINES = 4; // rows shown before the card scrolls
 let state = null;
 let media = null; // song details stay in this variable and on screen
 let errorTimer;
-let setupShown = false;
 let actionError = null; // a tick or undo that was not saved
 
 function el(tag, className, text) {
@@ -37,7 +36,7 @@ function todayRow(task) {
   box.setAttribute('aria-label', task.title);
   box.onclick = () => act(task.ticked ? api.undo(task.id) : api.tick(task.id));
   row.append(box, nameCell(task.title));
-  if (task.ticked) {
+  if (task.undo) {
     const undo = el('button', 'link', 'Undo');
     undo.type = 'button';
     undo.dataset.key = `undo-${task.id}`;
@@ -51,7 +50,7 @@ function todayRow(task) {
 
 function deadlineRow(task) {
   const row = el('li', task.ticked ? 'row ticked' : 'row');
-  const kind = task.overdue ? ' overdue' : task.soon ? ' soon' : '';
+  const kind = task.coral ? ' overdue' : task.soon ? ' soon' : '';
   row.append(nameCell(task.title), el('span', `when${task.ticked ? '' : kind}`, task.ticked ? 'Done' : task.label));
   return row;
 }
@@ -99,11 +98,12 @@ function renderStatus() {
   else if (problem) note = 'Not updated';
   if (note && loaded && savedAt) note += ` · saved ${savedTime(savedAt)}`;
   if (!text && problem) {
-    if (problem.kind === 'auth') { text = problem.message; action = ['Change key', api.changeKey]; }
+    if (problem.kind === 'auth') { text = problem.message; action = ['Change key', () => api.openPanel('data')]; }
     else if (problem.kind === 'access') { text = `${problem.message} In Notion, choose ••• then Connections.`; action = ['Open list', api.openList]; }
     else if (problem.kind !== 'offline') { text = problem.message; action = ['Try again', api.refresh]; }
     else if (!loaded) { text = 'Cannot reach Notion, and there is no saved list yet.'; action = ['Try again', api.refresh]; }
   }
+  if (!text && state.notice) { text = state.notice; action = ['OK', api.dismissNotice]; }
   $('note').textContent = note;
   $('banner').hidden = !text;
   $('banner-text').textContent = text;
@@ -114,14 +114,9 @@ function renderStatus() {
 
 function render() {
   if (!state) return;
-  const setup = state.screen === 'setup';
-  $('setup').hidden = !setup;
-  $('today').hidden = $('deadlines').hidden = setup;
-  $('extra').hidden = setup || !media;
-  $('setup-cancel').hidden = !state.canCancel;
-  if (setup && !setupShown) $('list-link').value = state.listUrl;
-  setupShown = setup;
-  if (!setup) {
+  $('today').hidden = $('deadlines').hidden = false;
+  $('extra').hidden = !media;
+  {
     renderStatus();
     if (state.loaded) {
       fill($('today-list'), state.today.length ? state.today.map(todayRow) : [messageRow('Nothing left for today')]);
@@ -221,7 +216,7 @@ function renderMedia() {
   $('music').classList.toggle('off', !media?.song);
   $('moon').classList.toggle('off', !media?.moon);
   if (!media) clearSong();
-  if (state) { $('extra').hidden = state.screen === 'setup' || !media; fit(); }
+  if (state) { $('extra').hidden = !media; fit(); }
 }
 
 for (const id of ['prev', 'toggle', 'next']) $(id).onclick = () => api.press(id);
@@ -265,23 +260,6 @@ $('deadline-form').onsubmit = async (e) => {
   else show('deadline-error', result.message);
   fit();
 };
-
-$('setup-form').onsubmit = async (e) => {
-  e.preventDefault();
-  const button = $('connect');
-  if (button.disabled) return;
-  button.disabled = true;
-  button.textContent = 'Testing…';
-  show('setup-error', '');
-  const result = await api.connect($('key').value, $('list-link').value).catch(() => ({ ok: false, message: 'Something went wrong. Try again.' }));
-  button.disabled = false;
-  button.textContent = 'Connect';
-  if (result.ok) { $('key').value = ''; actionError = null; }
-  else show('setup-error', result.kind === 'access' ? `${result.message} Do step 2 below, then try again.` : result.message);
-  fit();
-};
-$('setup-cancel').onclick = () => { $('key').value = ''; show('setup-error', ''); api.cancelSetup(); };
-$('open-keys').onclick = () => api.openKeyPage();
 
 window.addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
 window.addEventListener('dragover', (e) => e.preventDefault());

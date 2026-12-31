@@ -1,4 +1,4 @@
-// Holds the task list and keeps it in step with Notion. No Electron in here.
+// Holds the task list and keeps it in step with Notion or the file on this laptop. No Electron in here.
 const { buildLists } = require('./lists');
 const { localDay, isRealDay } = require('./dates');
 
@@ -13,9 +13,11 @@ function createModel({ client, cache, saveCache, onChange }) {
   let refreshing = null;
   let changes = 0;               // bumps on every local change
   const ticked = new Map();      // id -> { task, timer }: struck through, Undo showing
+  const finished = new Map(); // id -> { ...task, doneDay }: done today, for "keep until midnight"
+  for (const t of cache?.finished || []) finished.set(t.id, { ...t, doneDay: t.doneDay || localDay() });
   const recent = new Map();      // id -> { task, done, until }: our own latest changes
 
-  const persist = () => saveCache({ tasks, savedAt });
+  const persist = () => saveCache({ tasks, savedAt, finished: [...finished.values()].filter((t) => t.doneDay === localDay()) });
   const fail = (err) => { problem = { kind: err.kind || 'other', message: err.kind ? err.message : 'Something went wrong.' }; };
 
   function remember(task, done) {
@@ -39,6 +41,7 @@ function createModel({ client, cache, saveCache, onChange }) {
         const list = await client.listOpenTasks();
         if (before !== changes) continue; // something changed meanwhile: this answer is stale
         tasks = settle(list);
+        for (const t of tasks) finished.delete(t.id); // reopened somewhere else
         savedAt = Date.now();
         problem = null;
         persist();
@@ -96,6 +99,7 @@ function createModel({ client, cache, saveCache, onChange }) {
       try {
         await client.setDone(id, true);
         changes++;
+        if (recent.get(id)?.done) finished.set(id, { ...task, doneDay: localDay() });
         persist();
         refresh();
         return { ok: true };
@@ -113,12 +117,13 @@ function createModel({ client, cache, saveCache, onChange }) {
     },
 
     async undo(id) {
-      const entry = ticked.get(id);
-      if (!entry) return { ok: true };
+      const task = ticked.get(id)?.task || finished.get(id);
+      if (!task) return { ok: true };
       changes++;
       dropTick(id);
-      remember(entry.task, false);
-      tasks = [...tasks, entry.task];
+      finished.delete(id);
+      remember(task, false);
+      tasks = [...tasks, task];
       onChange();
       try {
         await client.setDone(id, false);
@@ -134,10 +139,13 @@ function createModel({ client, cache, saveCache, onChange }) {
       }
     },
 
-    view() {
-      const all = [...(tasks || []), ...[...ticked.values()].map((e) => e.task)];
-      const lists = buildLists(all, localDay());
-      for (const row of [...lists.today, ...lists.deadlines]) row.ticked = ticked.has(row.id);
+    view(options) {
+      const today = localDay();
+      const lists = buildLists({
+        open: tasks || [],
+        ticked: [...ticked.values()].map((e) => e.task),
+        finished: [...finished.values()].filter((t) => t.doneDay === today && !ticked.has(t.id))
+      }, today, options);
       return { ...lists, loaded: tasks !== null, refreshing: !!refreshing, problem, savedAt };
     },
 

@@ -1,16 +1,12 @@
 // Small JSON files in the app's own data folder, plus the encrypted key.
 const fs = require('node:fs');
 const path = require('node:path');
+const { writeSafe } = require('./files');
 
 function createStore(dir, safeStorage) {
   const file = (name) => path.join(dir, name);
 
-  function write(name, data) {
-    fs.mkdirSync(dir, { recursive: true });
-    const tmp = file(`${name}.tmp`);
-    fs.writeFileSync(tmp, data);
-    fs.renameSync(tmp, file(name)); // a crash can never leave half a file
-  }
+  const write = (name, data) => writeSafe(file(name), data);
   function readJson(name, fallback) {
     try { return JSON.parse(fs.readFileSync(file(name), 'utf8')) ?? fallback; } catch { return fallback; }
   }

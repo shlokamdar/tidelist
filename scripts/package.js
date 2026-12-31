@@ -1,4 +1,4 @@
-// Builds the ready-to-run Windows folder: dist/Notion Desk Widget-win32-x64
+// Builds the ready-to-run Windows folder: dist/Tidelist-win32-x64
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
@@ -24,7 +24,7 @@ const KEEP = [
     extraResource: [path.join(root, 'helper', 'target', 'x86_64-pc-windows-gnu', 'release', 'media-helper.exe')],
     // Only the app itself is shipped. Tests, the mock and docs stay out.
     ignore: (file) => file !== '' && !KEEP.some((re) => re.test(file)),
-    win32metadata: { CompanyName: 'Personal', FileDescription: 'Notion Desk Widget' }
+    win32metadata: { CompanyName: 'Personal', FileDescription: 'Tidelist' }
   });
   // The app is in English, so leave out about 50 other browser languages.
   const locales = path.join(out[0], 'locales');

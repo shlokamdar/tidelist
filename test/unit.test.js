@@ -38,10 +38,10 @@ test('only real dates are accepted', () => {
 
 test('Today and Deadlines pick and order the right tasks', () => {
   const t = (id, due, type = 'To-do', done = false) => ({ id, title: id, due, type, done });
-  const lists = buildLists([
+  const lists = buildLists({ open: [
     t('nodate', null), t('today', '2026-01-06T00:00:00.000+05:30'), t('late', '2026-01-01'), t('future', '2026-01-07'),
     t('done', '2026-01-06', 'To-do', true), t('dl-far', '2026-02-20', 'Deadline'), t('dl-late', '2026-01-02', 'Deadline'), t('dl-none', null, 'Deadline')
-  ], '2026-01-06');
+  ].filter((x) => !x.done) }, '2026-01-06');
   assert.deepEqual(lists.today.map((x) => x.id), ['late', 'dl-late', 'today', 'dl-none', 'nodate']);
   assert.deepEqual(lists.deadlines.map((x) => x.id), ['dl-late', 'dl-far', 'dl-none']);
 });
@@ -118,4 +118,42 @@ test('moon: every six hours for two years gives a sensible answer', () => {
     const m = moonAt(t);
     assert.ok(m.name && m.lit >= 0 && m.lit <= 1 && m.nextAt > t && m.nextAt - t < 16 * 864e5, new Date(t).toISOString());
   }
+});
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createLocal } = require('../src/local');
+const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tidelist-'));
+
+test('laptop file: 7 daily backups, taken before the first change of the day', async () => {
+  const dir = tempDir();
+  const RealDate = Date;
+  let shift = 0;
+  global.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
+  try {
+    for (let i = 0; i < 10; i++) {
+      shift = i * 864e5;
+      await createLocal(dir).addTask({ title: `Day ${i}`, due: null, type: 'To-do' });
+    }
+  } finally { global.Date = RealDate; }
+  const names = fs.readdirSync(path.join(dir, 'backups')).sort();
+  assert.equal(names.length, 7);
+  const newest = JSON.parse(fs.readFileSync(path.join(dir, 'backups', names.at(-1))));
+  assert.equal(newest.tasks.length, 9); // without day 9's own task
+});
+
+test('laptop file: a failed write changes nothing, in memory or on disk', async () => {
+  const dir = tempDir();
+  const local = createLocal(dir);
+  await local.addTask({ title: 'Safe', type: 'To-do' });
+  const rename = fs.renameSync;
+  fs.renameSync = () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
+  try { await assert.rejects(local.addTask({ title: 'Lost', type: 'To-do' }), { kind: 'disk' }); } finally { fs.renameSync = rename; }
+  assert.deepEqual((await local.listOpenTasks()).map((t) => t.title), ['Safe']);
+  assert.deepEqual((await createLocal(dir).listOpenTasks()).map((t) => t.title), ['Safe']);
+});
+
+test('laptop file: restore only accepts real backup names', () => {
+  assert.throws(() => createLocal(tempDir()).restore('../../settings.json'));
 });

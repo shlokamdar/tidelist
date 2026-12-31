@@ -31,10 +31,16 @@ function dueLabel(day, today) {
   return `${Math.floor(n / 7)} weeks`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function dateLabel(day, today) {
+  const [y, m, d] = day.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}${day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${y}`}`;
+}
+
 function isRealDay(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-module.exports = { localDay, dayOf, daysBetween, dueLabel, isRealDay };
+module.exports = { localDay, dayOf, daysBetween, dueLabel, dateLabel, isRealDay };

@@ -1,29 +1,31 @@
-// Turns the saved task list into what the two cards show.
-const { dayOf, daysBetween, dueLabel } = require('./dates');
+// Turns the saved task list into what the Today and Deadlines cards show.
+const { dayOf, daysBetween, dueLabel, dateLabel } = require('./dates');
 
-function buildLists(tasks, today) {
-  const open = tasks
-    .filter((t) => !t.done)
-    .map((t) => ({ ...t, day: dayOf(t.due) }));
+function buildLists({ open, ticked = [], finished = [] }, today, options = {}) {
+  const { keepFinished = false, range = 'all', show = 'left', coral = 0 } = options;
+  const row = (state) => (t) => ({ ...t, state, day: dayOf(t.due) });
+  const active = [...open.map(row('open')), ...ticked.map(row('ticked'))];
   const byDay = (a, b) =>
     (a.day || '9999').localeCompare(b.day || '9999') || a.title.localeCompare(b.title, undefined, { numeric: true });
+  const marks = (t) => ({ ticked: t.state !== 'open', undo: t.state === 'ticked' });
 
   return {
-    today: open
-      .filter((t) => !t.day || daysBetween(today, t.day) <= 0)
-      .sort(byDay)
-      .map((t) => ({ id: t.id, title: t.title, overdue: !!t.day && t.day < today })),
-    deadlines: open
+    today: [
+      ...active.filter((t) => !t.day || t.day <= today).sort(byDay),
+      ...(keepFinished ? finished.map(row('finished')).sort(byDay) : [])
+    ].map((t) => ({ id: t.id, title: t.title, overdue: !!t.day && t.day < today, ...marks(t) })),
+
+    deadlines: active
       .filter((t) => t.type === 'Deadline')
+      .map((t) => ({ ...t, days: t.day ? daysBetween(today, t.day) : null }))
+      .filter((t) => range === 'all' || (t.days !== null && t.days <= range))
       .sort(byDay)
-      .map((t) => {
-        const days = t.day ? daysBetween(today, t.day) : null;
-        return {
-          id: t.id, title: t.title, label: dueLabel(t.day, today),
-          overdue: days !== null && days < 0,
-          soon: days !== null && days >= 0 && days <= 2
-        };
-      })
+      .map((t) => ({
+        id: t.id, title: t.title, ...marks(t),
+        label: show === 'date' && t.day ? dateLabel(t.day, today) : dueLabel(t.day, today),
+        coral: t.days !== null && (t.days < 0 || (coral > 0 && t.days <= coral)),
+        soon: t.days !== null && t.days >= 0 && t.days <= 2
+      }))
   };
 }
 

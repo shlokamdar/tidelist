@@ -1,7 +1,8 @@
 // Starts the real app with a throwaway data folder and Notion calls sent to the
 // local mock. The shipped code has no switch for this: it all happens here.
-const { app, nativeImage, net, Tray, safeStorage, session, shell } = require('electron');
+const { app, dialog, nativeImage, net, Tray, safeStorage, session, shell } = require('electron');
 
+app.commandLine.appendSwitch('user-data-dir', process.env.TEST_DATA);
 app.setPath('userData', process.env.TEST_DATA);
 globalThis.t = { base: process.env.TEST_BASE, login: [], opened: [], outside: [] };
 
@@ -38,6 +39,8 @@ t.picture = (w, h) => {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([150 - (y * 90) / h, 90 + (x * 60) / w, 60 + (x * 160) / w], (y * w + x) * 4);
   return nativeImage.createFromBitmap(px, { width: w, height: h }).toPNG().toString('base64');
 };
+dialog.showSaveDialog = async () => ({ canceled: false, filePath: t.file });
+dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [t.file] });
 const setMenu = Tray.prototype.setContextMenu;
 Tray.prototype.setContextMenu = function (menu) { t.menu = menu; return setMenu.call(this, menu); };
 const realFetch = net.fetch.bind(net);
