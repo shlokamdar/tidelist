@@ -4,6 +4,8 @@ Small cards that sit on your Windows desktop, behind your other windows: tasks, 
 
 Free, with no account, tracking or ads.
 
+**Website:** https://shlokamdar.github.io/tidelist/
+
 **[Download for Windows](https://github.com/shlokamdar/tidelist/releases/latest/download/Tidelist-windows.zip)** (Windows 10 or 11, 64-bit)
 
 ## 1. Open it
