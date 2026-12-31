@@ -1,6 +1,6 @@
 # Notes
 
-## What's left (branch `public-version`, not merged)
+## What's left
 - [x] Stage 1: save tasks on the laptop, backups, export, import, switching with Notion
 - [x] Stage 2: card system and look
 - [x] Stage 3: the cards (Today, Deadlines, Moon, Now playing, Countdown, Quick note)
@@ -10,16 +10,20 @@
 - [ ] The Windows checks below
 
 ## Windows checks still to do
-The app was built on a Linux cloud machine, so these have **not** been seen working on Windows. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`
+The app was built on a Linux cloud machine, so these need checking on Windows. Seen working on the owner's laptop so far: the `.exe` starts, the cards sit at the top right with real tasks, the moon is right, and Now playing shows a real song with its art. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`
 1. The `.exe` starts and shows the three-step start screen.
 2. The cards stay behind other windows, also after a click, and are not in the taskbar or Alt+Tab.
 3. **Win+D: not confirmed.** The app makes the Windows desktop the owner of its window, which should keep it visible. If it disappears, tray > Show brings it back.
 4. At 100% transparency, boxes and buttons still react to clicks.
-5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session was compiled but has **never been run**; tests used a stand-in.
+5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session reads the song correctly; the buttons are not confirmed.
 6. Export, Import and Restore open normal Windows dialogs.
 7. Position and size are right at your display scaling, with one and two columns.
 8. Then without the switch: your version 1 setup opens still connected to Notion.
 9. After a restart of the PC it opens by itself, and the list refreshes after sleep.
+
+## Download page and releases
+- The page is in `docs/`, served by GitHub Pages (Settings > Pages > branch `main`, folder `/docs`). Its pictures are the real cards with sample content.
+- The zip is not in the repo. Attach it to a GitHub release as `Tidelist-windows.zip`; the page always links to the latest release.
 
 ## What was blocked
 - **Starting the `.exe`:** the Wine version available here crashed three times. Running a different copy was blocked by a safety check. Instead, the packaged code was started with Linux Electron, and the contents of the Windows folder were checked.

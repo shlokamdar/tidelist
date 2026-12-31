@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tidelist: tasks on your Windows desktop</title>
+  <meta name="description" content="Small cards for your tasks, deadlines, music and the moon that sit on your Windows desktop, behind your other windows. Free, with no account.">
+  <meta property="og:title" content="Tidelist">
+  <meta property="og:description" content="Your tasks, on your Windows desktop. Free, with no account.">
+  <link rel="icon" href="img/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="desktop">
+    <div class="intro">
+      <p class="brand"><img src="img/icon.png" alt="" width="36" height="36"> Tidelist</p>
+      <h1>Your tasks, on your desktop</h1>
+      <p class="lead">Small cards that sit on your Windows wallpaper, behind everything else. See what is due whenever your desktop is in view.</p>
+      <a class="download" href="https://github.com/shlokamdar/tidelist/releases/latest/download/Tidelist-windows.zip">Download for Windows</a>
+      <p class="small">Free. Windows 10 or 11, 64-bit. 153 MB zip.</p>
+      <p class="small phone">Tidelist runs on Windows laptops and PCs, so open this page there to install it.</p>
+    </div>
+    <div class="show">
+      <img id="cards" src="img/sea.png" width="768" height="705" alt="Six Tidelist cards with sample content: Today, Deadlines, a now playing card, the moon, a countdown and a quick note.">
+      <fieldset>
+        <legend>Try a theme</legend>
+        <label><input type="radio" name="theme" value="sea" checked><span class="sea"></span>Deep sea</label>
+        <label><input type="radio" name="theme" value="charcoal"><span class="charcoal"></span>Charcoal</label>
+        <label><input type="radio" name="theme" value="sage"><span class="sage"></span>Sage</label>
+        <label><input type="radio" name="theme" value="sand"><span class="sand"></span>Sand</label>
+        <label><input type="radio" name="theme" value="blush"><span class="blush"></span>Blush</label>
+        <label><input type="radio" name="theme" value="lavender"><span class="lavender"></span>Lavender</label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Use only the cards you want</h2>
+      <dl>
+        <div><dt>Today</dt><dd>What is due today or late. Tick it off, or type to add more.</dd></div>
+        <div><dt>Deadlines</dt><dd>What is coming up, with the days left.</dd></div>
+        <div><dt>Moon</dt><dd>Tonight’s real phase, worked out offline.</dd></div>
+        <div><dt>Now playing</dt><dd>The song playing in Windows, with skip and pause.</dd></div>
+        <div><dt>Countdown</dt><dd>Days left to up to three dates.</dd></div>
+        <div><dt>Quick note</dt><dd>A small note that saves as you type.</dd></div>
+      </dl>
+      <p>Change the order, colours, transparency, corners and text size of your cards, and see each change straight away.</p>
+    </section>
+
+    <section>
+      <h2>Install it</h2>
+      <ol>
+        <li><strong>Unzip the download</strong> into a folder you will keep, such as <code>C:\Apps</code>.</li>
+        <li><strong>Open Tidelist.exe.</strong> Windows may say “Windows protected your PC”, because the app is not signed. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+        <li><strong>Pick your cards and a look,</strong> then choose <b>Put it on my desktop</b>.</li>
+      </ol>
+      <p>To change anything later, right-click the Tidelist icon near the clock and choose <b>Open Tidelist</b>.</p>
+    </section>
+
+    <section>
+      <h2>Your tasks stay with you</h2>
+      <p>Tasks are saved on your laptop. There is no account, tracking or advertising.</p>
+      <p>If you already keep a task list in Notion, you can connect it instead. Tidelist then talks only to Notion, and keeps your key encrypted on your laptop.</p>
+      <p class="note">Tasks saved on your laptop do not sync. Export them before you uninstall Tidelist or change laptops.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Made by <a href="https://github.com/shlokamdar">shlokamdar</a></p>
+    <p><a href="https://github.com/shlokamdar/tidelist">Source code</a> <a href="https://github.com/shlokamdar/tidelist/issues">Report a problem</a></p>
+  </footer>
+  <script src="theme.js"></script>
+</body>
+</html>
