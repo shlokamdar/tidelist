@@ -1,0 +1,5 @@
+node_modules/
+dist/
+test-output/
+# Personal screenshot of the target design, kept out of the public repo
+desktop-preview.png

@@ -1,0 +1,103 @@
+process.env.TZ = 'Asia/Kolkata';
+const test = require('node:test');
+const assert = require('node:assert');
+const { localDay, dayOf, dueLabel, isRealDay } = require('../src/dates');
+const { buildLists } = require('../src/lists');
+const { createClient, parseListLink } = require('../src/notion');
+const { startMock, GOOD_KEY, LINK, DATABASE, DATA_SOURCE, PAGE_WITH_LIST } = require('./mock-notion');
+
+test('India midnight: the day changes at 00:00 IST, not 00:00 UTC', () => {
+  assert.equal(localDay(new Date('2026-01-05T18:29:59Z')), '2026-01-05'); // 23:59:59 IST
+  assert.equal(localDay(new Date('2026-01-05T18:30:00Z')), '2026-01-06'); // 00:00:00 IST
+});
+
+test('date-only values never shift, in any time zone', () => {
+  for (const tz of ['America/Los_Angeles', 'Pacific/Auckland', 'UTC', 'Asia/Kolkata']) {
+    process.env.TZ = tz;
+    assert.equal(dayOf('2026-01-05'), '2026-01-05');
+  }
+});
+
+test('values with a time use the local day', () => {
+  assert.equal(dayOf('2026-01-06T00:00:00.000+05:30'), '2026-01-06');
+  assert.equal(dayOf('2026-01-05T18:30:00.000Z'), '2026-01-06');
+  assert.equal(dayOf(null), null);
+});
+
+test('labels', () => {
+  const today = '2026-12-31';
+  const cases = [['2026-12-30', 'Overdue'], ['2026-12-31', 'Today'], ['2027-01-01', 'Tomorrow'], ['2027-01-06', '6 days'],
+    ['2027-01-13', '13 days'], ['2027-01-14', '2 weeks'], ['2027-01-21', '3 weeks'], [null, 'No date']];
+  for (const [day, label] of cases) assert.equal(dueLabel(day, today), label);
+});
+
+test('only real dates are accepted', () => {
+  assert.ok(isRealDay('2028-02-29'));
+  for (const bad of ['2027-02-29', '2027-13-01', '', 'tomorrow']) assert.ok(!isRealDay(bad));
+});
+
+test('Today and Deadlines pick and order the right tasks', () => {
+  const t = (id, due, type = 'To-do', done = false) => ({ id, title: id, due, type, done });
+  const lists = buildLists([
+    t('nodate', null), t('today', '2026-01-06T00:00:00.000+05:30'), t('late', '2026-01-01'), t('future', '2026-01-07'),
+    t('done', '2026-01-06', 'To-do', true), t('dl-far', '2026-02-20', 'Deadline'), t('dl-late', '2026-01-02', 'Deadline'), t('dl-none', null, 'Deadline')
+  ], '2026-01-06');
+  assert.deepEqual(lists.today.map((x) => x.id), ['late', 'dl-late', 'today', 'dl-none', 'nodate']);
+  assert.deepEqual(lists.deadlines.map((x) => x.id), ['dl-late', 'dl-far', 'dl-none']);
+});
+
+async function withClient(fn, options) {
+  const mock = await startMock(options);
+  const waits = [];
+  const client = createClient({
+    fetch: (url, o) => fetch(url.replace('https://api.notion.com', mock.base), o),
+    getKey: () => GOOD_KEY,
+    getSource: () => DATA_SOURCE,
+    wait: async (ms) => { waits.push(ms); }
+  });
+  try { await fn(client, mock, waits); } finally { await mock.stop(); }
+}
+
+test('list links', () => {
+  const dashed = '11111111-2222-3333-4444-555555555555';
+  for (const link of [LINK, `https://www.notion.so/me/My-list-${DATABASE}`, ` https://notion.so/${dashed} `]) assert.equal(parseListLink(link)?.id, DATABASE);
+  for (const bad of ['', DATABASE, `http://notion.so/${DATABASE}`, `https://evil.example/${DATABASE}`, 'https://app.notion.com/p/none', 'file:///c:/x']) assert.equal(parseListLink(bad), null);
+});
+
+test('finds the right data source from a database or a page that holds it', () => withClient(async (client, mock) => {
+  assert.equal(await client.findDataSource(DATABASE, GOOD_KEY), DATA_SOURCE);
+  assert.equal(await client.findDataSource(PAGE_WITH_LIST, GOOD_KEY), DATA_SOURCE);
+  await assert.rejects(client.findDataSource('0'.repeat(32), GOOD_KEY), { kind: 'access' });
+  await assert.rejects(client.findDataSource('other-source', GOOD_KEY), { kind: 'schema' });
+  await assert.rejects(client.findDataSource(DATABASE, 'wrong'), { kind: 'auth' });
+  mock.failNext = [];
+}));
+
+test('follows every page of results', () => withClient(async (client, mock) => {
+  mock.tasks = Array.from({ length: 250 }, (_, i) => mock.page({ id: `t${i}`, title: `T${i}` }));
+  assert.equal((await client.listOpenTasks()).length, 250);
+  assert.equal(mock.log.length, 3);
+}));
+
+test('waits for Retry-After on 429 and 529, then succeeds', () => withClient(async (client, mock, waits) => {
+  mock.failNext = [{ status: 429, headers: { 'retry-after': '7' } }, { status: 529, headers: { 'retry-after': '3' } }];
+  await client.addTask({ title: 'x', due: '2026-01-06', type: 'To-do' });
+  assert.ok(waits.includes(7000) && waits.some((w) => w >= 3000 && w < 7000));
+  assert.equal(mock.tasks.length, 1);
+}));
+
+test('gives up when limited for too long or blocked, and never repeats a failed write', () => withClient(async (client, mock) => {
+  mock.failNext = [{ status: 429, headers: { 'retry-after': '600' } }];
+  await assert.rejects(client.listOpenTasks(), { kind: 'busy' });
+  mock.failNext = [{ status: 429, code: 'public_api_request_blocked' }];
+  await assert.rejects(client.listOpenTasks(), { kind: 'busy' });
+  mock.failNext = [{ status: 500 }];
+  await assert.rejects(client.addTask({ title: 'x', due: '2026-01-06', type: 'To-do' }), { kind: 'server' });
+  assert.equal(mock.log.length, 3);
+}));
+
+test('new tasks are sent as date-only values', () => withClient(async (client, mock) => {
+  await client.addTask({ title: 'x', due: '2026-01-06', type: 'Deadline' });
+  assert.deepEqual(mock.log[0].body.properties.Due, { date: { start: '2026-01-06' } });
+  assert.equal(mock.log[0].version, '2026-03-11');
+}));

@@ -1,0 +1,71 @@
+:root {
+  --card: #182534; --text: #ECEEF1; --muted: #A6B4C5; --line: #2A3B4F;
+  --accent: #9CBDEB; --coral: #EE9C8F;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { background: transparent; overflow: hidden; }
+body { font: 16px/22px "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; cursor: default; }
+#app { width: 372px; display: flow-root; }
+
+.card { background: var(--card); border-radius: 20px; padding: 0 26px 23px; }
+.card:not([hidden]) ~ .card { margin-top: 50px; }
+header {
+  height: 63px; padding: 12px 26px 0; margin: 0 -26px; position: relative;
+  display: flex; align-items: center; gap: 12px; -webkit-app-region: drag;
+}
+header::after { content: ""; position: absolute; left: 26px; right: 26px; bottom: 0; height: 1px; background: var(--line); }
+h1 { font-size: 18px; font-weight: 600; flex: 1; }
+#note { font-size: 13px; color: var(--muted); }
+
+.list { list-style: none; padding: 0; overflow-y: auto; margin-right: -14px; padding-right: 14px; }
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+.row { min-height: 48px; padding: 12px 0 13px; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); }
+#deadline-list .row:last-child { border-bottom-color: transparent; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.when { color: var(--muted); white-space: nowrap; }
+.soon { color: var(--accent); font-weight: 600; }
+.overdue { color: var(--coral); }
+#today-list .when { font-size: 13px; }
+.ticked .name { color: var(--muted); text-decoration: line-through; }
+.quiet { color: var(--muted); }
+.bar { height: 10px; margin-top: 6px; border-radius: 5px; background: var(--line); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+
+button, input { font: inherit; color: inherit; -webkit-app-region: no-drag; }
+button { background: none; border: 0; padding: 0; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.box { width: 19px; height: 19px; margin-top: 1px; flex: none; border: 1.5px solid var(--accent); border-radius: 6px; position: relative; }
+.box::before { content: ""; position: absolute; inset: -13px -8px; } /* easier to hit */
+.box:hover { background: #9CBDEB33; }
+.box[aria-checked="true"] { background: var(--accent); }
+.link { color: var(--accent); }
+.link:hover { text-decoration: underline; }
+
+.add { height: 48px; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.add input { flex: 1; min-width: 0; height: 32px; padding: 0; background: none; border: 0; outline: 0; color: var(--text); user-select: text; }
+.add:focus-within .plus { color: var(--accent); }
+::placeholder { color: var(--muted); opacity: 1; }
+#deadline-open { width: 32px; height: 32px; margin-right: -10px; border-radius: 8px; color: var(--muted); font-size: 20px; line-height: 30px; }
+#deadline-open:hover, #deadline-open[aria-expanded="true"] { color: var(--accent); }
+
+#deadline-form, #setup-form { display: grid; gap: 12px; padding: 14px 0; }
+#deadline-form { border-bottom: 1px solid var(--line); }
+#setup-form { padding-bottom: 0; }
+#setup-form > input, #deadline-title, #deadline-date {
+  width: 100%; height: 38px; padding: 0 12px; background: transparent; border: 1px solid var(--line); border-radius: 10px; user-select: text;
+}
+#setup-form > input:focus, #deadline-form input:focus { border-color: var(--accent); outline: 0; }
+.buttons { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+#deadline-date { flex: 1; min-width: 0; width: auto; color: var(--text); font-size: 15px; }
+.primary { height: 36px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: var(--card); font-weight: 600; }
+:disabled { opacity: .55; }
+.message { font-size: 14px; line-height: 20px; color: var(--text); }
+#task-error { padding-bottom: 4px; }
+.banner { padding: 11px 0; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--line); }
+.banner .link { margin-left: 6px; }
+.help { padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 22px; }
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; } }

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Notion Desk Widget</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <section class="card" id="setup" aria-labelledby="setup-title" hidden>
+      <header><h1 id="setup-title">Connect Notion</h1></header>
+      <form id="setup-form" novalidate>
+        <p>Paste your key and the link to your list. The key is tested, then stored encrypted on this PC.</p>
+        <input id="key" type="password" aria-label="Notion key" placeholder="Notion key" autocomplete="off" spellcheck="false">
+        <input id="list-link" type="text" aria-label="Link to your list" placeholder="Link to your list" autocomplete="off" spellcheck="false">
+        <p class="message" id="setup-error" role="alert" hidden></p>
+        <div class="buttons">
+          <button class="primary" id="connect" type="submit">Connect</button>
+          <button id="setup-cancel" type="button" hidden>Cancel</button>
+        </div>
+        <ol class="help">
+          <li><button class="link" id="open-keys" type="button">Create a connection in Notion</button> and copy its key.</li>
+          <li>Open your list, choose ••• then Connections, and add it.</li>
+          <li>Copy the list’s link from Share.</li>
+        </ol>
+      </form>
+    </section>
+
+    <section class="card" id="today" aria-labelledby="today-title" hidden>
+      <header><h1 id="today-title">Today</h1><span id="note" role="status"></span></header>
+      <div class="banner" id="banner" role="alert" hidden><span id="banner-text"></span><button class="link" id="banner-action" type="button"></button></div>
+      <ul class="list" id="today-list" aria-label="Tasks for today"></ul>
+      <form class="add" id="task-form" novalidate>
+        <span class="plus" aria-hidden="true">+</span>
+        <input id="task-title" type="text" maxlength="500" placeholder="Add a task" aria-label="Add a task" autocomplete="off">
+      </form>
+      <p class="message" id="task-error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" id="deadlines" aria-labelledby="deadlines-title" hidden>
+      <header><h1 id="deadlines-title">Deadlines</h1><button id="deadline-open" type="button" aria-label="Add a deadline" title="Add a deadline" aria-expanded="false">+</button></header>
+      <form id="deadline-form" novalidate hidden>
+        <input id="deadline-title" type="text" maxlength="500" placeholder="Deadline name" aria-label="Deadline name" autocomplete="off">
+        <div class="buttons">
+          <input id="deadline-date" type="date" aria-label="Due date">
+          <button class="primary" id="deadline-save" type="submit">Add</button>
+          <button id="deadline-cancel" type="button">Cancel</button>
+        </div>
+        <p class="message" id="deadline-error" role="alert" hidden></p>
+      </form>
+      <ul class="list" id="deadline-list" aria-label="Deadlines"></ul>
+    </section>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

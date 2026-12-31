@@ -1,0 +1,314 @@
+// End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
+process.env.TZ = 'Asia/Kolkata';
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { _electron } = require('playwright');
+const { startMock, GOOD_KEY, LINK, DATA_SOURCE } = require('./mock-notion');
+const { localDay } = require('../src/dates');
+
+const root = path.join(__dirname, '..');
+const out = path.join(root, 'test-output');
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let mock;
+let data;
+
+async function launch(extra = {}, args = []) {
+  const app = await _electron.launch({
+    executablePath: require('electron'),
+    args: [path.join(__dirname, 'harness-main.js'), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), ...args],
+    env: { ...process.env, TEST_DATA: data, TEST_BASE: mock.base, ...extra }
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(6000);
+  await page.waitForSelector('.card:not([hidden])');
+  return { app, page };
+}
+const shot = async (page, name) => { await sleep(150); await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground: true }); };
+const names = (page, list = 'today-list') => page.locator(`#${list} .name`).allTextContents();
+const until = async (fn, what) => {
+  for (let i = 0; i < 100; i++) { if (await fn()) return; await sleep(100); }
+  throw new Error(`Timed out: ${what}`);
+};
+const setBase = (app, base) => app.evaluate((_e, b) => { globalThis.t.base = b; }, base);
+const bounds = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+const refresh = (page) => page.evaluate(() => window.widget.refresh());
+
+const sample = () => [
+  mock.page({ id: 'a', title: 'Sample: reply to emails', due: day(0) }),
+  mock.page({ id: 'b', title: 'Sample: revise one topic', due: day(0) }),
+  mock.page({ id: 'c', title: 'Sample: finish draft', due: null }),
+  mock.page({ id: 'd', title: 'Sample assignment', due: day(2), type: 'Deadline' }),
+  mock.page({ id: 'e', title: 'Sample application', due: day(6), type: 'Deadline' }),
+  mock.page({ id: 'f', title: 'Sample club event', due: day(22), type: 'Deadline' })
+];
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+let s;
+
+test('first run asks for the key; a wrong key is refused and not saved', async () => {
+  s = await launch();
+  assert.ok(await s.page.locator('#setup').isVisible());
+  await shot(s.page, '01-setup');
+  await s.page.fill('#list-link', LINK);
+  await s.page.fill('#key', 'ntn_wrong_key_123456');
+  await s.page.press('#key', 'Enter');
+  await s.page.waitForSelector('#setup-error:not([hidden])');
+  assert.match(await s.page.textContent('#setup-error'), /did not accept/);
+  await shot(s.page, '02-wrong-key');
+  assert.ok(!fs.existsSync(path.join(data, 'key.bin')));
+});
+
+test('a key that cannot see the list explains what to do', async () => {
+  mock.noAccess = true;
+  await s.page.fill('#key', GOOD_KEY);
+  await s.page.press('#key', 'Enter');
+  await until(async () => /cannot see/.test(await s.page.textContent('#setup-error')), 'access message');
+  await shot(s.page, '03-no-access');
+  mock.noAccess = false;
+});
+
+test('a good key connects, turns on Start with Windows and is stored encrypted only', async () => {
+  mock.tasks = sample();
+  await s.page.press('#key', 'Enter');
+  await s.page.waitForSelector('#today:not([hidden])');
+  assert.equal(await s.page.inputValue('#key'), '');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'settings.json'))).dataSourceId, DATA_SOURCE);
+  assert.deepEqual(await names(s.page), ['Sample: reply to emails', 'Sample: revise one topic', 'Sample: finish draft']);
+  assert.deepEqual(await s.page.locator('#deadline-list .when').allTextContents(), ['2 days', '6 days', '3 weeks']);
+  const login = await s.app.evaluate(() => globalThis.t.login);
+  assert.equal(login.length, 1);
+  assert.equal(login[0].openAtLogin, true);
+  for (const f of fs.readdirSync(data, { recursive: true })) {
+    const p = path.join(data, String(f));
+    if (fs.lstatSync(p).isFile()) assert.ok(!fs.readFileSync(p).includes(GOOD_KEY), `key found in ${f}`);
+  }
+});
+
+test('window: right place, secure settings, not on top, not in the taskbar', async () => {
+  const w = await s.app.evaluate(({ BrowserWindow, screen }) => {
+    const b = BrowserWindow.getAllWindows()[0];
+    return { b: b.getBounds(), a: screen.getPrimaryDisplay().workArea, top: b.isAlwaysOnTop(), p: b.webContents.getLastWebPreferences() };
+  });
+  assert.equal(w.b.x + w.b.width, w.a.x + w.a.width - 36);
+  assert.equal(w.b.y, w.a.y + 36);
+  assert.equal(w.top, false);
+  assert.ok(w.p.contextIsolation && w.p.sandbox && !w.p.nodeIntegration);
+  assert.equal(await s.page.evaluate(() => typeof require + typeof process), 'undefinedundefined');
+  assert.equal(await s.page.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked')), 'blocked');
+});
+
+test('tick, undo and tick again', async () => {
+  const done = () => mock.tasks.find((t) => t.id === 'a').properties.Done.checkbox;
+  await s.page.click('[data-key="box-a"]');
+  await s.page.waitForSelector('[data-key="undo-a"]');
+  await shot(s.page, '04-ticked');
+  await until(done, 'saved as done');
+  await s.page.click('[data-key="undo-a"]');
+  await until(() => !done(), 'undone in Notion');
+  await sleep(1500);
+  assert.equal((await names(s.page))[0], 'Sample: reply to emails');
+  assert.equal(await s.page.locator('.ticked').count(), 0);
+  await s.page.click('[data-key="box-a"]');
+  const start = Date.now();
+  await until(async () => (await names(s.page)).length === 2, 'row leaves after 5 seconds');
+  const took = Date.now() - start;
+  assert.ok(took > 4300 && took < 6000, `undo window was ${took} ms`);
+  assert.ok(done());
+});
+
+test('add a task: To-do, due today, date only', async () => {
+  await s.page.fill('#task-title', '<b>Call</b> the bank & ask');
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await s.page.inputValue('#task-title')) === '', 'input cleared');
+  assert.ok((await names(s.page)).includes('<b>Call</b> the bank & ask')); // shown as plain text
+  assert.equal(await s.page.locator('#today-list b').count(), 0);
+  const p = mock.log.findLast((l) => l.url === '/v1/pages').body.properties;
+  assert.deepEqual([p.Due, p.Type], [{ date: { start: day(0) } }, { select: { name: 'To-do' } }]);
+});
+
+test('add a deadline: asks for name and date', async () => {
+  await s.page.click('#deadline-open');
+  await s.page.fill('#deadline-title', 'Tomorrow deadline');
+  await s.page.press('#deadline-title', 'Enter');
+  await s.page.waitForSelector('#deadline-error:not([hidden])');
+  await shot(s.page, '05-deadline-form');
+  await s.page.fill('#deadline-date', day(1));
+  await s.page.click('#deadline-save');
+  await until(async () => (await names(s.page, 'deadline-list'))[0] === 'Tomorrow deadline', 'sorted first');
+  assert.equal(await s.page.locator('#deadline-list .when').first().textContent(), 'Tomorrow');
+});
+
+test('a failed save keeps the text; a failed tick puts the task back', async () => {
+  mock.failWrites = 500;
+  await s.page.fill('#task-title', 'Keep this text');
+  await s.page.press('#task-title', 'Enter');
+  await s.page.waitForSelector('#task-error:not([hidden])');
+  assert.equal(await s.page.inputValue('#task-title'), 'Keep this text');
+  await s.page.click('[data-key="box-b"]');
+  await s.page.waitForSelector('#banner:not([hidden])');
+  assert.ok((await names(s.page)).includes('Sample: revise one topic'));
+  await shot(s.page, '06-save-failed');
+  mock.failWrites = null;
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await s.page.inputValue('#task-title')) === '', 'second try works');
+});
+
+test('offline shows the saved list and keeps typed text', async () => {
+  const before = await names(s.page);
+  await setBase(s.app, 'http://127.0.0.1:1');
+  await refresh(s.page);
+  await until(async () => /^Offline · saved/.test(await s.page.textContent('#note')), 'offline note');
+  assert.deepEqual(await names(s.page), before);
+  await s.page.fill('#task-title', 'Typed offline');
+  await s.page.press('#task-title', 'Enter');
+  await s.page.waitForSelector('#task-error:not([hidden])');
+  assert.equal(await s.page.inputValue('#task-title'), 'Typed offline');
+  await shot(s.page, '07-offline');
+});
+
+test('moving it is remembered; restart while offline keeps key, list and position', async () => {
+  await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setPosition(300, 120));
+  await sleep(900);
+  await s.app.close();
+  s = await launch({ TEST_BASE: 'http://127.0.0.1:1' });
+  await until(async () => /^Offline/.test(await s.page.textContent('#note')), 'offline after restart');
+  assert.ok((await names(s.page)).includes('Sample: revise one topic'));
+  const b = await bounds(s.app);
+  assert.deepEqual([b.x, b.y], [300, 120]);
+});
+
+test('only one copy runs', async () => {
+  const { spawn } = require('node:child_process');
+  const second = spawn(require('electron'), [path.join(__dirname, 'harness-main.js'), '--no-sandbox'], { env: { ...process.env, TEST_DATA: data, TEST_BASE: mock.base } });
+  const code = await Promise.race([new Promise((r) => second.on('exit', r)), sleep(10000).then(() => 'still running')]);
+  if (code === 'still running') second.kill();
+  assert.equal(code, 0);
+});
+
+test('refreshes after waking', async () => {
+  await setBase(s.app, mock.base);
+  const before = mock.log.length;
+  await s.app.evaluate(({ powerMonitor }) => { powerMonitor.emit('resume'); });
+  await until(() => mock.log.length > before, 'query after wake');
+  await until(async () => (await s.page.textContent('#note')) === '', 'online again');
+});
+
+test('overdue, no date and long names', async () => {
+  mock.tasks = [
+    mock.page({ id: 'o', title: 'Late task', due: day(-3) }),
+    mock.page({ id: 'l', title: 'A very long task name that keeps going well past the edge of the card so it has to wrap and then stop politely after two lines', due: `${day(0)}T00:00:00.000+05:30` }),
+    mock.page({ id: 'u', title: 'Supercalifragilisticexpialidocious_without_any_spaces_at_all_in_it' }),
+    mock.page({ id: 'x', title: 'Overdue report', due: day(-1), type: 'Deadline' }),
+    mock.page({ id: 'y', title: 'Due today', due: day(0), type: 'Deadline' }),
+    mock.page({ id: 'z', title: 'A long deadline name that also needs more than a single line to fit', due: day(13), type: 'Deadline' })
+  ];
+  await sleep(200);
+  await refresh(s.page);
+  await until(async () => (await names(s.page)).includes('Late task'), 'new list');
+  assert.deepEqual(await s.page.locator('#deadline-list .when').allTextContents(), ['Overdue', 'Today', '13 days']);
+  assert.equal(await s.page.locator('#today-list .overdue').count(), 2);
+  assert.equal(await s.page.evaluate(() => document.documentElement.scrollWidth <= 372), true);
+  await shot(s.page, '08-overdue-long');
+});
+
+test('0 tasks', async () => {
+  mock.tasks = [];
+  await refresh(s.page);
+  await until(async () => (await names(s.page))[0] === 'Nothing left for today', 'empty state');
+  await shot(s.page, '09-empty');
+});
+
+test('30 tasks scroll and stay on screen', async () => {
+  mock.tasks = Array.from({ length: 30 }, (_, i) => mock.page({ id: `n${i}`, title: `Task number ${i + 1}`, due: day(0), type: i % 2 ? 'Deadline' : 'To-do' }));
+  await refresh(s.page);
+  await until(async () => (await names(s.page)).length === 30, '30 rows');
+  await sleep(400);
+  const fits = await s.app.evaluate(({ BrowserWindow, screen }) => {
+    const b = BrowserWindow.getAllWindows()[0].getBounds(); const a = screen.getPrimaryDisplay().workArea;
+    return b.y + b.height <= a.y + a.height;
+  });
+  assert.ok(fits);
+  assert.ok(await s.page.evaluate(() => document.getElementById('app').offsetHeight <= window.innerHeight));
+  await shot(s.page, '10-thirty');
+});
+
+test('a key that stops working shows Change key; setup can be cancelled', async () => {
+  mock.failNext = [{ status: 401 }];
+  await refresh(s.page);
+  await until(async () => (await s.page.textContent('#banner-action')) === 'Change key', 'auth banner');
+  await shot(s.page, '11-key-rejected');
+  await s.page.click('#banner-action');
+  await s.page.waitForSelector('#setup:not([hidden])');
+  await s.page.click('#setup-cancel');
+  await s.page.waitForSelector('#today:not([hidden])');
+});
+
+test('only Notion was contacted, and quitting works', async () => {
+  assert.deepEqual(await s.app.evaluate(() => globalThis.t.outside), []);
+  await s.app.close();
+});
+
+test('first load: skeleton, then offline with nothing saved', async () => {
+  fs.rmSync(path.join(data, 'tasks.json'));
+  mock.delay = 2500;
+  s = await launch();
+  await s.page.waitForSelector('.bar');
+  await shot(s.page, '12-loading');
+  mock.delay = 0;
+  await s.page.waitForSelector('#today-list .name');
+  await s.app.close();
+  fs.rmSync(path.join(data, 'tasks.json'));
+  s = await launch({ TEST_BASE: 'http://127.0.0.1:1' });
+  await until(async () => /no saved list/.test(await s.page.textContent('#banner-text')), 'offline with nothing saved');
+  await shot(s.page, '13-offline-empty');
+  await s.app.close();
+});
+
+test('midnight in India: tomorrow becomes today while running', async () => {
+  mock.tasks = [mock.page({ id: 'm', title: 'Due on the 6th', due: '2027-01-06' }), mock.page({ id: 'd', title: 'Deadline on the 6th', due: '2027-01-06', type: 'Deadline' })];
+  s = await launch({ TEST_NOW: '2027-01-05T18:29:50Z' }); // 23:59:50 IST
+  await until(async () => (await s.page.locator('#deadline-list .when').allTextContents())[0] === 'Tomorrow', 'Tomorrow before midnight');
+  assert.deepEqual(await names(s.page), ['Nothing left for today']);
+  for (let i = 0; i < 4 && (await names(s.page)).length < 2; i++) await until(async () => (await names(s.page)).length === 2, 'rollover').catch(() => {});
+  assert.deepEqual((await names(s.page)).sort(), ['Deadline on the 6th', 'Due on the 6th']);
+  assert.equal(await s.page.locator('#deadline-list .when').first().textContent(), 'Today');
+  await s.page.fill('#task-title', 'Just after midnight');
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await s.page.inputValue('#task-title')) === '', 'added');
+  assert.equal(mock.log.findLast((l) => l.url === '/v1/pages').body.properties.Due.date.start, '2027-01-06');
+  await s.app.close();
+});
+
+for (const scale of [1.25, 1.5, 2]) {
+  test(`display scaling ${scale * 100}%`, async () => {
+    mock.tasks = sample();
+    const saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json')));
+    delete saved.position;
+    fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify(saved));
+    s = await launch({}, [`--force-device-scale-factor=${scale}`]);
+    await until(async () => (await names(s.page)).length === 3, 'list');
+    await sleep(500);
+    const r = await s.app.evaluate(({ BrowserWindow, screen }) => ({ b: BrowserWindow.getAllWindows()[0].getBounds(), a: screen.getPrimaryDisplay().workArea }));
+    assert.ok(Math.abs(r.b.x + r.b.width - (r.a.x + r.a.width - 36)) <= 1 && r.b.y + r.b.height <= r.a.y + r.a.height, JSON.stringify(r));
+    await shot(s.page, `14-scale-${scale * 100}`);
+    await s.app.close();
+  });
+}
+
+(async () => {
+  fs.mkdirSync(out, { recursive: true });
+  data = fs.mkdtempSync(path.join(out, 'data-'));
+  mock = await startMock();
+  let failed = 0;
+  for (const [name, fn] of tests) {
+    try { await fn(); console.log(`PASS  ${name}`); }
+    catch (err) { failed++; console.log(`FAIL  ${name}\n      ${String(err.message).split('\n').slice(0, 6).join('\n      ')}`); if (process.env.BAIL) break; }
+  }
+  await s?.app.close().catch(() => {});
+  await mock.stop();
+  console.log(`${tests.length - failed} of ${tests.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();
