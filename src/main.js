@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, clipboard, dialog, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, dialog, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -337,7 +337,6 @@ function trayItems() {
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.autoStart, click: (item) => setAutoStart(item.checked) },
     { label: 'Reset position', click: resetPosition },
     { label: 'Change Notion key', enabled: settings.storage === 'notion', click: () => openPanel('data') },
-    { label: 'Copy Win+D report', click: () => clipboard.writeText(`Tidelist ${app.getVersion()}, Windows ${process.getSystemVersion()}\n${desktop.report()}`) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ];

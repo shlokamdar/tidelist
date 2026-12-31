@@ -298,7 +298,6 @@ test('Win+D works when Windows still names the covered app, and refuses a place 
   f.click(40); // covered by the desktop, but still named as in use
   keeper.look();
   assert.ok(f.inFrontOf(30, 20));
-  assert.match(keeper.report(), /covered true/);
 });
 
 test('the Windows calls are declared in a way the library accepts', () => {

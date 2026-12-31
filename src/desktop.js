@@ -58,8 +58,7 @@ function loadUser32() {
       restore: (h) => { f.ShowWindow(h, SW_SHOWNOACTIVATE); },
       put: (h, after) => f.SetWindowPos(h, after, 0, 0, 0, 0, FLAGS) !== 0
     };
-  } catch (err) {
-    problem = String(err?.message || err);
+  } catch {
     return null;
   }
 }
@@ -68,7 +67,6 @@ function loadUser32() {
 function createKeeper(api, card, raised = () => false) {
   let lifted = false;
   let tries = 0; // how often the cards were sent back without it working
-  const history = []; // what the windows did lately, for the report
 
   // The window that holds the desktop icons: Progman, or a WorkerW.
   function desktop() {
@@ -129,7 +127,6 @@ function createKeeper(api, card, raised = () => false) {
     const busy = !!icons && appInFront(me, icons);
     const over = !!icons && !lifted && !covered && !raised() && overApps(me, icons);
     if (!over) tries = 0;
-    note(me, icons, covered, busy, over);
     if (lifted && (busy || !icons || overApps(me, icons))) { // the apps are back
       sendBack(me, icons);
       lifted = false;
@@ -144,19 +141,6 @@ function createKeeper(api, card, raised = () => false) {
     }
   }
 
-  // Only kinds of windows are noted, never their titles.
-  function note(me, icons, covered, busy, over) {
-    const name = (h) => (h ? api.className(h) : 'none');
-    const front = api.foreground();
-    const last = history.at(-1);
-    const state = [front, icons, covered, busy, over, lifted, api.minimised(me), api.topmost(me)].join();
-    if (last?.state === state) return;
-    const list = [];
-    for (let h = icons || me, n = 0; h && n < 12; h = api.inFront(h)) if (api.visible(h)) { list.unshift(`${h === me ? 'CARDS' : name(h)}${api.topmost(h) ? '^' : ''}${api.minimised(h) ? '_' : ''}`); n++; }
-    history.push({ state, line: `${new Date().toISOString().slice(11, 23)} in use: ${name(front)} | icons: ${name(icons)} | covered ${covered} app ${busy} over apps ${over} lifted ${lifted} | cards minimised ${api.minimised(me)} top ${api.topmost(me)} | front to back: ${list.join(' > ')}` });
-    if (history.length > 40) history.shift();
-  }
-
   return {
     look,
     // Called when the cards get or lose focus, or appear.
@@ -164,29 +148,25 @@ function createKeeper(api, card, raised = () => false) {
       const me = card();
       if (me && !lifted) sendBack(me, desktop());
       look();
-    },
-    report: () => history.map((e) => e.line).join('\n')
+    }
   };
 }
 
 let keeper = null;
-let problem = '';
 
 // Starts keeping the window that `current` returns in its place.
 function keep(current, raised) {
   const api = loadUser32();
-  if (!api) { problem ||= 'Windows calls are not available.'; return; }
+  if (!api) return;
   keeper = createKeeper(api, () => {
     const win = current();
     return win && !win.isDestroyed() && win.isVisible() ? Number(win.getNativeWindowHandle().readBigInt64LE(0)) : 0;
   }, raised);
-  setInterval(() => { try { keeper.look(); } catch (err) { problem = String(err?.message || err); } }, LOOK_MS);
+  setInterval(() => { try { keeper.look(); } catch { /* keep running */ } }, LOOK_MS);
 }
 
 function settle() {
-  try { keeper?.settle(); } catch (err) { problem = String(err?.message || err); }
+  try { keeper?.settle(); } catch { /* keep running */ }
 }
 
-const report = () => `${problem ? `Problem: ${problem}\n` : ''}${keeper?.report() || 'Nothing noted yet.'}`;
-
-module.exports = { keep, settle, report, createKeeper, PROTOTYPES };
+module.exports = { keep, settle, createKeeper, PROTOTYPES };
