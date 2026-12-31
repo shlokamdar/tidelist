@@ -8,6 +8,8 @@ Free, with no account, tracking or ads.
 
 **[Download for Windows](https://github.com/shlokamdar/tidelist/releases/latest/download/Tidelist-windows.zip)** (Windows 10 or 11, 64-bit)
 
+[![Number of downloads](https://img.shields.io/github/downloads/shlokamdar/tidelist/total?label=downloads&color=9CBDEB)](https://github.com/shlokamdar/tidelist/releases)
+
 ## 1. Open it
 
 1. Unzip the folder somewhere you will keep it, for example `C:\Apps`.
