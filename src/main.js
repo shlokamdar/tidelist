@@ -8,13 +8,16 @@ const { createTasks } = require('./tasks');
 const { writeSafe } = require('./files');
 const { createMedia } = require('./media');
 const { createStore } = require('./store');
+const { createNote } = require('./note');
+const { moonAt } = require('./moon');
+const { CARDS, DEFAULT_LOOK, cleanLook, cleanCards } = require('./settings');
 const { localDay } = require('./dates');
 const desktop = require('./desktop');
 
 const KEY_PAGE_URL = 'https://www.notion.so/profile/integrations';
 const PAGE = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const PANEL = pathToFileURL(path.join(__dirname, 'panel.html')).href;
-const WIDTH = 372;
+const WIDTH = 372;       // of one card, as in cards saved before columns existed
 const MARGIN = 36;
 
 let win = null;
@@ -26,11 +29,16 @@ let key = null;          // stays in this process
 let client = null;
 let local = null;
 let tasks = null;
+let note = null;
+let services = {};       // what the cards need; each runs only while a card uses it
+let dayTimer = null;
+let saveTimer = null;
 let testingKey = false;  // Notion may be contacted while a new key is tried
 let media = null;
 let raised = false;      // brought to the front on request, until it loses focus
 let quitting = false;
-let height = 300;
+let size = { width: WIDTH, height: 300 };
+let empty = false;       // no card to show, so no window either
 let placed = null;       // where we last put the window ourselves
 let today = localDay();
 
@@ -45,7 +53,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => (settings.setupDone ? showWidget() : openPanel()));
-  app.on('before-quit', () => { quitting = true; media?.stop(); });
+  app.on('before-quit', () => { quitting = true; media?.stop(); note?.flush(); flushSettings(); });
   app.on('window-all-closed', () => { /* stay in the tray */ });
   app.whenReady().then(start);
 }
@@ -62,22 +70,36 @@ async function start() {
   local = createLocal(app.getPath('userData'));
   if (settings.setupDone === undefined) {
     // From before other storage existed: a working Notion connection stays as it is.
-    save({ setupDone: connected(), storage: connected() ? 'notion' : 'laptop' });
+    const before = connected();
+    Object.assign(settings, { setupDone: before, storage: before ? 'notion' : 'laptop' });
+    // Version 1.1 had music and the moon in one card. Now they are two.
+    const on = settings.musicAndMoon !== false;
+    if (before) settings.cards = [{ id: 'today' }, { id: 'deadlines' }, { id: 'moon', on }, { id: 'playing', on, options: { hideIdle: true } }];
+    delete settings.musicAndMoon;
   }
+  settings.look = cleanLook(settings.look);
+  settings.cards = cleanCards(settings.cards);
+  save({});
   tasks = createTasks({ store, local, notion: client, settings: () => settings, saveSettings: save, onChange: push });
-  if (settings.setupDone) tasks.start();
   keepAutoStart();
 
   const helperDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../helper/target/x86_64-pc-windows-gnu/release');
   media = createMedia({ helper: path.join(helperDir, 'media-helper.exe'), onChange: pushMedia });
-  if (settings.musicAndMoon !== false) media.start();
+  note = createNote({ store, clearNightly: () => optionsOf('note').nightly, onChange: push });
+  let moonTimer;
+  services = {
+    tasks,
+    moon: { start() { moonTimer = setInterval(push, 10 * 60 * 1000); }, stop() { clearInterval(moonTimer); } },
+    playing: media,
+    note
+  };
 
   registerIpc();
   createTray();
+  runServices();
   if (settings.setupDone) createWindow(); else openPanel();
 
-  setInterval(() => { if (localDay() !== today) { today = localDay(); push(); refresh(); } }, 20000);
-  powerMonitor.on('resume', () => { onWake(); pushMedia(); });
+  powerMonitor.on('resume', () => { onWake(); push(); });
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, () => { place(); push(); });
 }
 
@@ -86,11 +108,44 @@ function save(patch) {
   store.saveSettings(settings);
 }
 
+// Sliders send many changes a second, so these reach the disk a moment later.
+function saveSoon(patch) {
+  Object.assign(settings, patch);
+  saveTimer ||= setTimeout(flushSettings, 200);
+}
+function flushSettings() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  store.saveSettings(settings);
+}
+
 const connected = () => !!key && !!settings.dataSourceId;
 
 function openList() {
   const link = parseListLink(settings.listUrl);
   if (link) shell.openExternal(link.url);
+}
+
+const optionsOf = (id) => settings.cards.find((c) => c.id === id).options;
+
+// Starts what the visible cards need and stops the rest.
+const running = new Set();
+function runServices() {
+  const on = settings.setupDone ? settings.cards.filter((c) => c.on) : [];
+  const needed = new Set(on.map((c) => CARDS.get(c.id).service).filter(Boolean));
+  for (const name of running) if (!needed.has(name)) { running.delete(name); services[name].stop(); }
+  for (const name of needed) if (!running.has(name)) { running.add(name); services[name].start(); }
+  clearInterval(dayTimer);
+  dayTimer = on.length ? setInterval(checkDay, 20000) : null;
+}
+
+function checkDay() {
+  if (localDay() === today) return;
+  today = localDay();
+  if (running.has('note')) note.newDay();
+  push();
+  refresh();
 }
 
 const notionOn = () => settings.storage === 'notion' && connected();
@@ -151,13 +206,14 @@ function openPanel(tab) {
 function pushPanel() {
   panel?.webContents.send('panel-state', {
     setupDone: settings.setupDone, storage: settings.storage, connected: connected(), listUrl: settings.listUrl || '',
-    backups: settings.storage === 'laptop' ? local.backups() : [], autoStart: settings.autoStart !== false
+    backups: settings.storage === 'laptop' ? local.backups() : [], autoStart: settings.autoStart !== false,
+    look: settings.look, defaultLook: DEFAULT_LOOK, cards: settings.cards, moon: moonAt(), today: localDay()
   });
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    width: WIDTH, height, show: false,
+    ...size, show: false,
     frame: false, transparent: true, hasShadow: false, thickFrame: false,
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: false,
@@ -186,7 +242,7 @@ function createWindow() {
 
   win.once('ready-to-show', () => {
     desktop.attachToDesktop(win);
-    win.showInactive();
+    if (!empty) win.showInactive();
     desktop.sendToBottom(win);
   });
   win.loadURL(PAGE);
@@ -197,31 +253,47 @@ function rememberPosition() {
   const { x, y } = win.getBounds();
   // Ignore moves we made ourselves (allow for rounding at 125% or 150% scaling).
   if (placed && Math.abs(x - placed.x) <= 2 && Math.abs(y - placed.y) <= 2) return;
-  settings.position = { x, y };
-  store.saveSettings(settings);
+  save({ position: { x, y, width: size.width } });
   place();
 }
 
 function area() {
   const p = settings.position;
-  const d = p ? screen.getDisplayNearestPoint({ x: p.x + Math.round(WIDTH / 2), y: p.y + 30 }) : screen.getPrimaryDisplay();
+  const d = p ? screen.getDisplayNearestPoint({ x: p.x + Math.round((p.width || WIDTH) / 2), y: p.y + 30 }) : screen.getPrimaryDisplay();
   return d.workArea;
 }
 
-const maxHeight = () => Math.max(300, area().height - 2 * MARGIN);
+// The most room the cards may take, so they never run off the screen.
+const room = () => ({ maxWidth: Math.max(200, area().width - 2 * MARGIN), maxHeight: Math.max(200, area().height - 2 * MARGIN) });
 
 function place() {
   if (!win) return;
   const a = area();
-  const p = settings.position || { x: a.x + a.width - WIDTH - MARGIN, y: a.y + MARGIN };
-  const h = Math.min(height, maxHeight());
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
-  placed = { x: clamp(p.x, a.x, a.x + a.width - WIDTH), y: clamp(p.y, a.y, a.y + a.height - h) };
-  win.setBounds({ ...placed, width: WIDTH, height: h });
+  const width = Math.min(size.width, a.width);
+  const height = Math.min(size.height, a.height);
+  let { x, y } = settings.position || { x: settings.look.side === 'left' ? a.x + MARGIN : a.x + a.width - width - MARGIN, y: a.y + MARGIN };
+  if (settings.position) {
+    // On the right half of the screen the right edge stays put when the width changes.
+    const old = settings.position.width || WIDTH;
+    if (x + old / 2 > a.x + a.width / 2) x += old - width;
+  }
+  const clamp = (v, low, high) => Math.round(Math.max(low, Math.min(v, Math.max(low, high))));
+  placed = { x: clamp(x, a.x, a.x + a.width - width), y: clamp(y, a.y, a.y + a.height - height) };
+  win.setBounds({ ...placed, width, height });
+}
+
+function resize(width, height) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0) return;
+  const was = empty;
+  empty = width < 1 || height < 1;
+  if (empty) { win?.hide(); return; }
+  const next = { width: Math.ceil(width), height: Math.ceil(height) };
+  if (next.width !== size.width || next.height !== size.height) { size = next; place(); }
+  if (was && win) { win.showInactive(); desktop.sendToBottom(win); }
 }
 
 function showWidget() {
-  if (!win) return;
+  if (!win || empty) { openPanel(empty ? 'cards' : undefined); return; }
   raised = true;
   win.show();
   win.moveTop();
@@ -231,9 +303,14 @@ function showWidget() {
 function push() {
   if (!win) return;
   win.webContents.send('state', {
-    maxHeight: maxHeight(),
-    ...tasks.view()
+    ...room(), look: settings.look, cards: settings.cards,
+    data: { today: localDay(), tasks: tasksView(), moon: running.has('moon') ? moonAt() : null, note: running.has('note') ? note.view() : null }
   });
+}
+
+function tasksView() {
+  const { range, show, coral } = optionsOf('deadlines');
+  return tasks.view({ keepFinished: optionsOf('today').finished === 'midnight', range, show, coral });
 }
 
 function pushMedia() { win?.webContents.send('media', media.view()); }
@@ -257,7 +334,6 @@ function trayItems() {
     { label: 'Open list in Notion', enabled: notionOn(), click: openList },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.autoStart, click: (item) => setAutoStart(item.checked) },
-    { label: 'Show music and moon', type: 'checkbox', checked: settings.musicAndMoon !== false, click: (item) => setMusicAndMoon(item.checked) },
     { label: 'Reset position', click: resetPosition },
     { label: 'Change Notion key', enabled: settings.storage === 'notion', click: () => openPanel('data') },
     { type: 'separator' },
@@ -272,14 +348,6 @@ function resetPosition() {
   store.saveSettings(settings);
   place();
   showWidget();
-}
-
-function setMusicAndMoon(on) {
-  settings.musicAndMoon = on;
-  store.saveSettings(settings);
-  if (on) media.start(); else media.stop();
-  pushMedia();
-  updateTray();
 }
 
 function setAutoStart(on) {
@@ -318,10 +386,21 @@ function registerIpc() {
   on('open-panel', (tab) => openPanel(/^[a-z]+$/.test(tab) ? tab : undefined));
   on('panel-ready', pushPanel);
   on('dismiss-notice', () => tasks.dismissNotice());
-  on('height', (px) => {
-    if (!Number.isFinite(px) || px < 1) return;
-    const next = Math.ceil(px);
-    if (next !== height) { height = next; place(); }
+  on('size', (width, height) => resize(width, height));
+  on('save-note', (text) => { if (running.has('note')) note.set(text); });
+  on('save-look', (raw) => {
+    const look = cleanLook(raw);
+    if (look.side !== settings.look.side) delete settings.position; // go to that side
+    saveSoon({ look });
+    place();
+    push();
+  });
+  on('save-cards', (raw) => {
+    saveSoon({ cards: cleanCards(raw) });
+    if (running.has('note')) note.newDay();
+    runServices();
+    push();
+    pushMedia();
   });
 
   handle('connect', connect);
@@ -379,7 +458,7 @@ function changed(result) {
 function finishSetup(options) {
   save({ setupDone: true });
   setAutoStart(options?.autoStart !== false);
-  tasks.start();
+  runServices();
   if (!win) createWindow(); else push();
   updateTray();
   pushPanel();

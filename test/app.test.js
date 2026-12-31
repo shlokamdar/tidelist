@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` (3, 4) run one part each, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (up to 5) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let mock;
 let data;
 
-async function launch(extra = {}, args = []) {
+async function launch(extra = {}, args = [], waitForCards = true) {
   const app = await _electron.launch({
     executablePath: require('electron'),
     args: [path.join(__dirname, 'harness-main.js'), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), ...args],
@@ -26,9 +26,13 @@ async function launch(extra = {}, args = []) {
   const add = (p) => { p.setDefaultTimeout(6000); if (p.url().includes('panel.html')) opened.panel = p; else opened.page = p; };
   add(await app.firstWindow());
   app.on('window', (p) => { p.waitForURL(/html/).then(() => add(p), () => {}); });
-  if (opened.page) await opened.page.waitForSelector('.card:not([hidden])');
+  if (opened.page) { if (waitForCards) await opened.page.waitForSelector('.card:not([hidden])'); }
   else await opened.panel.waitForSelector('#title:not(:empty)');
   return opened;
+}
+// For when no card is on, so there is nothing to wait for.
+async function launchBare() {
+  return launch({}, [], false);
 }
 async function openPanel(tab) {
   s.panel = null;
@@ -40,7 +44,7 @@ async function openPanel(tab) {
 // Goes through the start screen from wherever it is.
 async function finishSetup() {
   const p = s.panel;
-  for (let i = 0; i < 5 && !p.isClosed(); i++) { await p.click('#next').catch(() => {}); await sleep(250); }
+  for (let i = 0; i < 5 && !p.isClosed(); i++) { await p.click('#continue').catch(() => {}); await sleep(250); }
   await until(() => s.page, 'widget');
   await s.page.waitForSelector('.card:not([hidden])');
 }
@@ -184,7 +188,7 @@ test('offline shows the saved list and keeps typed text', async () => {
   const before = await names(s.page);
   await setBase(s.app, 'http://127.0.0.1:1');
   await refresh(s.page);
-  await until(async () => /^Offline · saved/.test(await s.page.textContent('#note')), 'offline note');
+  await until(async () => /^Offline · saved/.test(await s.page.textContent('#status-note')), 'offline note');
   assert.deepEqual(await names(s.page), before);
   await s.page.fill('#task-title', 'Typed offline');
   await s.page.press('#task-title', 'Enter');
@@ -198,7 +202,7 @@ test('moving it is remembered; restart while offline keeps key, list and positio
   await sleep(900);
   await s.app.close();
   s = await launch({ TEST_BASE: 'http://127.0.0.1:1' });
-  await until(async () => /^Offline/.test(await s.page.textContent('#note')), 'offline after restart');
+  await until(async () => /^Offline/.test(await s.page.textContent('#status-note')), 'offline after restart');
   assert.ok((await names(s.page)).includes('Sample: revise one topic'));
   const b = await bounds(s.app);
   assert.deepEqual([b.x, b.y], [300, 120]);
@@ -217,7 +221,7 @@ test('refreshes after waking', async () => {
   const before = mock.log.length;
   await s.app.evaluate(({ powerMonitor }) => { powerMonitor.emit('resume'); });
   await until(() => mock.log.length > before, 'query after wake');
-  await until(async () => (await s.page.textContent('#note')) === '', 'online again');
+  await until(async () => (await s.page.textContent('#status-note')) === '', 'online again');
 });
 
 test('overdue, no date and long names', async () => {
@@ -233,7 +237,7 @@ test('overdue, no date and long names', async () => {
   await refresh(s.page);
   await until(async () => (await names(s.page)).includes('Late task'), 'new list');
   assert.deepEqual(await s.page.locator('#deadline-list .when').allTextContents(), ['Overdue', 'Today', '13 days']);
-  assert.equal(await s.page.locator('#today-list .overdue').count(), 2);
+  assert.equal(await s.page.locator('#today-list .coral').count(), 2);
   assert.equal(await s.page.evaluate(() => document.documentElement.scrollWidth <= 372), true);
   await shot(s.page, '08-overdue-long');
 });
@@ -345,105 +349,162 @@ const song = (extra) => s.app.evaluate((_e, x) => {
   const { wide, ...rest } = x;
   globalThis.t.send({ title: 'Midnight City', artist: 'M83', playing: true, prev: true, toggle: true, next: true, art: wide ? globalThis.t.picture(320, 180) : '', ...rest });
 }, extra || {});
-const shown = (id) => s.page.evaluate((i) => !document.getElementById(i).classList.contains('off') && !document.getElementById('extra').hidden, id);
 const pressed = () => s.app.evaluate(() => globalThis.t.pressed.splice(0));
+const settingsFile = () => JSON.parse(fs.readFileSync(path.join(data, 'settings.json')));
+const edit = (change) => { const f = settingsFile(); change(f); fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify(f)); };
+const cardIn = (f, id) => f.cards.find((c) => c.id === id);
+const setCard = (id, patch) => edit((f) => Object.assign(cardIn(f, id), patch, { options: { ...cardIn(f, id).options, ...patch.options } }));
+const order = () => s.page.evaluate(() => [...document.querySelectorAll('.card')].map((c) => c.id));
+const visible = (id) => s.page.locator(`#${id}`).isVisible();
+const songTitle = () => s.page.textContent('#song-title');
+const fits = async () => {
+  await sleep(300);
+  const w = await s.app.evaluate(({ BrowserWindow, screen }) => { const b = BrowserWindow.getAllWindows().find((x) => x.getTitle() === 'Tidelist cards').getBounds(); return { b, a: screen.getDisplayMatching(b).workArea }; });
+  assert.ok(w.b.x >= w.a.x && w.b.y >= w.a.y && w.b.x + w.b.width <= w.a.x + w.a.width && w.b.y + w.b.height <= w.a.y + w.a.height, JSON.stringify(w));
+  const inside = await s.page.evaluate(() => [...document.querySelectorAll('.card:not([hidden])')].every((c) => { const r = c.getBoundingClientRect(); return r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }));
+  assert.ok(inside, 'every card is inside the window');
+  const overlap = await s.page.evaluate(() => { const b = [...document.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect()); return b.some((x, i) => b.some((y, k) => k > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)); });
+  assert.ok(!overlap, 'cards do not overlap');
+};
 
 test('connect (part 3)', connect);
 
-test('moon shows when nothing plays: 42% lit and waning on 31 Dec 2026', async () => {
+test('new users get Today, Deadlines and Moon; nothing runs for the cards that are off', async () => {
   mock.tasks = [...sample(), ...[30, 40, 50].map((n) => mock.page({ id: `more${n}`, title: `Later deadline ${n}`, due: day(n), type: 'Deadline' }))];
   s = await launch({ TEST_NOW: '2026-12-31T19:00:00+05:30' });
-  await until(() => shown('moon'), 'moon');
+  await until(async () => (await names(s.page)).length === 3, 'list');
+  assert.deepEqual(await order(), ['today', 'deadlines', 'moon']);
+  assert.equal(await s.app.evaluate(() => globalThis.t.helpers), 0);
+});
+
+test('moon: 42% lit and waning on 31 Dec 2026; southern view; moon only', async () => {
   assert.equal(await s.page.textContent('#moon-name'), 'Waning crescent');
   assert.equal(await s.page.textContent('#moon-lit'), '42% lit');
   assert.equal(await s.page.textContent('#moon-next'), 'New moon in 8 days');
-  await until(async () => (await names(s.page)).length === 3, 'list');
-  await sleep(1300);
   await shot(s.page, '20-moon');
+  await s.app.close();
+  setCard('moon', { options: { detail: 'moon', view: 'south' } });
+  s = await launch({ TEST_NOW: '2026-12-31T19:00:00+05:30' });
+  assert.ok(await s.page.locator('#moon .details').isHidden());
+  assert.equal(await s.page.getAttribute('#moon svg > g', 'transform'), 'rotate(180)');
+  await s.app.close();
 });
 
-test('at most 4 deadlines show before scrolling', async () => {
-  const r = await s.page.evaluate(() => { const d = document.getElementById('deadline-list'); return { shown: d.clientHeight / d.children[0].offsetHeight, all: d.children.length }; });
-  assert.equal(r.all, 6);
-  assert.ok(Math.abs(r.shown - 4) < 0.05, `${r.shown} rows`);
+test('at most 4 deadlines and the chosen number of tasks show before scrolling', async () => {
+  mock.tasks.push(...[1, 2, 3, 4].map((n) => mock.page({ id: `t${n}`, title: `Extra ${n}`, due: day(0) })));
+  setCard('today', { options: { rows: 3 } });
+  s = await launch();
+  await until(async () => (await names(s.page)).length === 7, 'list');
+  await sleep(300);
+  const rows = (id) => s.page.evaluate((i) => { const d = document.getElementById(i); return Math.round((d.clientHeight / d.children[0].offsetHeight) * 10) / 10; }, id);
+  assert.equal(await rows('today-list'), 3);
+  assert.equal(await rows('deadline-list'), 4);
+  await s.app.close();
 });
 
-test('playing: art, title, artist and buttons that work', async () => {
+test('deadline options: next 7 days, dates, coral 3 days before', async () => {
+  setCard('deadlines', { options: { range: 7, show: 'date', coral: 3 } });
+  s = await launch();
+  await until(async () => (await names(s.page, 'deadline-list')).length === 2, 'two within 7 days');
+  const label = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+  assert.ok((await s.page.locator('#deadline-list .when').first().textContent()).startsWith(label(2)));
+  assert.equal(await s.page.locator('#deadline-list .coral').count(), 1);
+  await s.app.close();
+  setCard('deadlines', { options: { range: 'all', show: 'left', coral: 0 } });
+});
+
+test('finished tasks can stay until midnight, survive a restart and be reopened', async () => {
+  setCard('today', { options: { rows: 8, finished: 'midnight' } });
+  s = await launch({ TEST_NOW: '2027-01-05T18:28:00Z' });
+  await until(async () => (await names(s.page)).length > 3, 'list');
+  await s.page.click('[data-key="box-a"]');
+  await sleep(5600);
+  assert.equal(await s.page.locator('.ticked').count(), 1);
+  assert.equal(await s.page.locator('text=Undo').count(), 0);
+  await s.app.close();
+  s = await launch({ TEST_NOW: '2027-01-05T18:28:20Z' });
+  await until(async () => (await s.page.locator('.ticked').count()) === 1, 'still there');
+  await s.page.click('.ticked .box');
+  await until(async () => (await s.page.locator('.ticked').count()) === 0, 'reopened');
+  await until(() => !mock.tasks.find((t) => t.id === 'a').properties.Done.checkbox, 'reopened in Notion');
+  await s.page.click('[data-key="box-a"]');
+  await until(() => mock.tasks.find((t) => t.id === 'a').properties.Done.checkbox, 'done again');
+  await s.app.close();
+  s = await launch({ TEST_NOW: '2027-01-05T18:31:00Z' }); // past midnight in India
+  await until(async () => (await names(s.page)).length > 3, 'list next day');
+  assert.equal(await s.page.locator('.ticked').count(), 0);
+  await s.app.close();
+  setCard('today', { options: { finished: 'hide' } });
+});
+
+test('now playing: art, title, artist and buttons that work', async () => {
+  setCard('playing', { on: true });
+  s = await launch();
+  assert.equal(await songTitle(), 'Nothing playing');
+  assert.equal(await s.app.evaluate(() => globalThis.t.helpers), 1);
   await song({ wide: true });
-  await until(() => shown('music'), 'music');
   await until(() => s.page.locator('#art').isVisible(), 'art');
-  assert.deepEqual([await s.page.textContent('#song-title'), await s.page.textContent('#song-artist')], ['Midnight City', 'M83']);
+  assert.deepEqual([await songTitle(), await s.page.textContent('#song-artist')], ['Midnight City', 'M83']);
   assert.equal(await s.page.getAttribute('#toggle', 'aria-label'), 'Pause');
-  await sleep(1300);
   await shot(s.page, '21-playing');
   for (const id of ['prev', 'toggle', 'next']) await s.page.click(`#${id}`);
   await until(async () => (await s.app.evaluate(() => globalThis.t.pressed.length)) === 3, 'three presses');
   assert.deepEqual(await pressed(), ['prev', 'toggle', 'next']);
 });
 
-test('skip to a long title with no art and unsupported buttons', async () => {
+test('a long title with no art and unsupported buttons; broken art shows the note', async () => {
   await song({ title: 'A really long live version title that goes on and on (Remastered 2026, Official Video) <b>x</b>', artist: 'An artist with a rather long name as well, featuring several others', prev: false, next: false });
   await until(() => s.page.locator('#no-art').isVisible(), 'music note');
   assert.ok(!(await s.page.locator('#art').isVisible()));
   assert.ok(await s.page.evaluate(() => { const t = document.getElementById('song-title'); return t.scrollWidth > t.clientWidth && getComputedStyle(t).textOverflow === 'ellipsis'; }));
-  assert.equal(await s.page.locator('#extra b').count(), 0);
+  assert.equal(await s.page.locator('#playing b').count(), 0);
   assert.deepEqual(await s.page.evaluate(() => ['prev', 'toggle', 'next'].map((i) => document.getElementById(i).disabled)), [true, false, true]);
   await s.page.evaluate(() => { window.widget.press('next'); window.widget.press('rm -rf'); });
   await sleep(300);
   assert.deepEqual(await pressed(), []);
   await shot(s.page, '22-long-no-art');
-});
-
-test('broken art falls back to the note', async () => {
   await song({ art: Buffer.from('not a picture').toString('base64') });
   await sleep(400);
   assert.ok(await s.page.locator('#no-art').isVisible());
 });
 
-test('pause keeps the song, then the moon after 5 quiet minutes; playing brings it back', async () => {
+test('pause and closing the tab keep the song for 5 minutes, then nothing plays', async () => {
   await song({ wide: true, playing: false });
   await until(async () => (await s.page.getAttribute('#toggle', 'aria-label')) === 'Play', 'play icon');
-  assert.ok(await shown('music'));
-  await sleep(1500);
-  assert.ok(await shown('music'));
-  await until(() => shown('moon'), 'moon after the wait');
-  await sleep(1600);
-  assert.equal(await s.page.textContent('#song-title'), '');
+  await sleep(1200);
+  assert.equal(await songTitle(), 'Midnight City');
+  await until(async () => (await songTitle()) === 'Nothing playing', 'quiet');
   await song({ playing: true });
-  await until(() => shown('music'), 'music again');
-  await sleep(3500);
-  assert.ok(await shown('music'), 'a playing song never turns into the moon');
-});
-
-test('closing the tab greys the buttons, then shows the moon', async () => {
+  await until(async () => (await songTitle()) === 'Midnight City', 'back');
+  await sleep(3400);
+  assert.equal(await songTitle(), 'Midnight City');
   await s.app.evaluate(() => globalThis.t.send(null));
   await until(() => s.page.evaluate(() => ['prev', 'toggle', 'next'].every((i) => document.getElementById(i).disabled)), 'all grey');
-  assert.ok(await shown('music'));
-  await sleep(1300);
-  await shot(s.page, '23-tab-closed');
-  await until(() => shown('moon'), 'moon');
+  assert.equal(await songTitle(), 'Midnight City');
+  await until(async () => (await songTitle()) === 'Nothing playing', 'quiet again');
+  await s.app.close();
 });
 
-test('tray item turns it off and on, and restart remembers', async () => {
-  await song();
-  const item = () => s.app.evaluate(({ Menu }) => globalThis.t.menu.items.find((i) => i.label === 'Show music and moon').checked);
-  const click = () => s.app.evaluate(() => { const i = globalThis.t.menu.items.find((x) => x.label === 'Show music and moon'); i.click(); });
-  assert.equal(await item(), true);
-  await click();
-  await until(() => s.page.locator('#extra').isHidden(), 'hidden');
-  assert.equal(await s.app.evaluate(() => globalThis.t.running), 0);
-  await s.app.close();
+test('now playing options: no art, no buttons, hidden when nothing plays; a missing helper is harmless', async () => {
+  setCard('playing', { options: { art: false, buttons: false, hideIdle: true } });
   s = await launch();
+  await until(async () => (await names(s.page)).length > 3, 'list');
+  assert.ok(!(await visible('playing')));
+  await song();
+  await until(() => visible('playing'), 'shows for a song');
+  assert.ok(!(await visible('toggle')) && !(await visible('no-art')));
+  await s.app.close();
+  setCard('playing', { options: { art: true, buttons: true, hideIdle: false } });
+  s = await launch({ TEST_NO_HELPER: '1' });
   await sleep(500);
-  assert.ok(await s.page.locator('#extra').isHidden());
-  assert.equal(await item(), false);
-  await click();
-  await until(() => shown('moon'), 'back on');
+  assert.equal(await songTitle(), 'Nothing playing');
+  await s.app.close();
 });
 
 test('song details never reach the disk or Notion', async () => {
+  s = await launch();
   await song({ title: 'ZzSecretSongTitle', artist: 'ZzSecretArtist' });
-  await until(async () => (await s.page.textContent('#song-title')) === 'ZzSecretSongTitle', 'song');
+  await until(async () => (await songTitle()) === 'ZzSecretSongTitle', 'song');
   await refresh(s.page);
   await sleep(800);
   await s.app.close();
@@ -456,23 +517,31 @@ test('song details never reach the disk or Notion', async () => {
   }
 });
 
-test('a missing helper still leaves the moon', async () => {
-  s = await launch({ TEST_NO_HELPER: '1' });
-  await until(() => shown('moon'), 'moon');
+test('countdown: sorted, yearly, past dates', async () => {
+  setCard('countdown', { on: true, options: { items: [{ name: 'Trip', date: '2027-02-10', yearly: false }, { name: 'Birthday', date: '1999-01-01', yearly: true }, { name: 'Exam', date: '2026-12-29', yearly: false }] } });
+  s = await launch({ TEST_NOW: '2026-12-31T19:00:00+05:30' });
+  await until(async () => (await names(s.page, 'countdown-list')).length === 3, 'three dates');
+  assert.deepEqual(await names(s.page, 'countdown-list'), ['Birthday', 'Trip', 'Exam']);
+  assert.deepEqual(await s.page.locator('#countdown-list .when').allTextContents(), ['Tomorrow', '41 days', '2 days ago']);
   await s.app.close();
 });
 
-test('all three cards fit a small laptop screen at 150%', async () => {
-  mock.tasks = Array.from({ length: 30 }, (_, i) => mock.page({ id: `n${i}`, title: `Task number ${i + 1}`, due: day(0), type: i % 2 ? 'Deadline' : 'To-do' }));
-  s = await launch({}, ['--force-device-scale-factor=1.5']);
-  await song({ wide: true });
-  await until(async () => (await names(s.page)).length === 30, 'list');
-  await sleep(1500);
-  const r = await s.page.evaluate(() => ({ bottom: document.getElementById('extra').getBoundingClientRect().bottom, inner: window.innerHeight }));
-  assert.ok(r.bottom <= r.inner + 0.5, JSON.stringify(r));
-  const w = await s.app.evaluate(({ BrowserWindow, screen }) => ({ b: BrowserWindow.getAllWindows()[0].getBounds(), a: screen.getPrimaryDisplay().workArea }));
-  assert.ok(w.b.y + w.b.height <= w.a.y + w.a.height);
-  await shot(s.page, '24-small-screen');
+test('quick note saves as you type, survives a restart, and can clear every night', async () => {
+  setCard('note', { on: true, options: { size: 'large' } });
+  s = await launch({ TEST_NOW: '2027-01-05T12:00:00Z' });
+  await s.page.click('#note-text');
+  await s.page.keyboard.type('Return books\n<b>and</b> keys', { delay: 15 });
+  await refresh(s.page); // other updates must not disturb typing
+  await s.page.keyboard.type('!');
+  await s.app.close();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'note.json'))).text, 'Return books\n<b>and</b> keys!');
+  s = await launch({ TEST_NOW: '2027-01-06T12:00:00Z' });
+  assert.equal(await s.page.inputValue('#note-text'), 'Return books\n<b>and</b> keys!');
+  await s.app.close();
+  setCard('note', { options: { nightly: true } });
+  s = await launch({ TEST_NOW: '2027-01-07T12:00:00Z' });
+  assert.equal(await s.page.inputValue('#note-text'), '');
+  assert.ok(!JSON.stringify(mock.log).includes('Return books'));
   await s.app.close();
 });
 
@@ -613,6 +682,127 @@ test('the setup from version 1 keeps working', async () => {
   await until(async () => (await names(s.page)).length === 3, 'Notion tasks');
   const b = await bounds(s.app);
   assert.deepEqual([b.x, b.y], [200, 90]);
+  // The old music and moon card becomes two cards.
+  assert.deepEqual(JSON.parse(fs.readFileSync(old)).cards.filter((c) => c.on).map((c) => c.id), ['today', 'deadlines', 'moon', 'playing']);
+  await s.app.close();
+});
+
+half = 5;
+const pick = (p, name, value) => p.check(`input[name="${name}"][value="${value}"]`, { force: true });
+const slide = (p, id, value) => p.evaluate(([i, v]) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input')); }, [id, value]);
+const css = (id, name) => s.page.evaluate(([i, n]) => getComputedStyle(document.getElementById(i)).getPropertyValue(n).trim(), [id, name]);
+const cardsWindow = () => s.app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === 'Tidelist cards'); return { ...w.getBounds(), visible: w.isVisible() }; });
+
+test('connect (part 5)', connect);
+
+test('look changes show instantly and survive a restart', async () => {
+  s = await launch();
+  const p = await openPanel('look');
+  await shot(p, '40-look');
+  await pick(p, 'theme', '#DDE7DA');
+  await slide(p, 'look-transparency', 40);
+  await slide(p, 'look-corners', 6);
+  await until(async () => (await css('today', '--card')) === '#dde7da', 'colour');
+  assert.equal(await css('today', '--alpha'), '0.6');
+  assert.equal(await css('today', 'border-top-left-radius'), '6px');
+  assert.equal(await css('today', '--text'), '#1B232D');
+  await pick(p, 'side', 'left');
+  await until(async () => (await cardsWindow()).x === 36, 'left side');
+  await pick(p, 'text', 'large');
+  await sleep(300);
+  await s.app.close();
+  s = await launch();
+  await until(async () => (await css('today', '--card')) === '#dde7da', 'colour after restart');
+  assert.equal((await cardsWindow()).x, 36);
+  assert.equal(await css('today', '--alpha'), '0.6');
+  await openPanel('look');
+  await s.panel.click('#reset-look');
+  await until(async () => (await css('today', '--card')) === '#182534', 'reset');
+  assert.equal(await css('today', '--muted'), '#A6B4C5');
+  const b = await cardsWindow();
+  assert.ok(b.x > 1000, 'back on the right');
+});
+
+test('two columns', async () => {
+  await pick(s.panel, 'columns', '2');
+  await until(async () => (await cardsWindow()).width === 768, 'wider');
+  await fits();
+  await pick(s.panel, 'columns', '1');
+  await until(async () => (await cardsWindow()).width === 372, 'one again');
+});
+
+test('cards: turn on, reorder by keys and by drag, rename, own colour, compact, hide title', async () => {
+  const p = s.panel;
+  await p.click('#tab-cards');
+  await p.click('[data-card="note"] .card-row input');
+  await until(() => visible('note'), 'note appears');
+  await p.focus('[data-card="note"] .grip');
+  for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowUp');
+  await until(async () => (await order())[0] === 'note', 'first by keys');
+  await p.locator('[data-card="moon"] .grip').dragTo(p.locator('[data-card="note"]'));
+  await until(async () => (await order())[0] === 'moon', 'first by drag');
+  await p.click('[data-card="today"] .link');
+  await p.fill('[data-card="today"] input[type="text"]', 'My <i>day</i>');
+  await until(async () => (await s.page.textContent('#today-title')) === 'My <i>day</i>', 'renamed');
+  await pick(p, 'today-colour', '#F5DEE3');
+  await pick(p, 'today-size', 'true');
+  await until(async () => (await css('today', '--card')) === '#f5dee3', 'own colour');
+  assert.equal(await css('deadlines', '--card'), '#182534');
+  await p.check('[data-card="today"] >> text=Hide the title');
+  await until(() => s.page.evaluate(() => document.getElementById('today').matches('.compact.untitled')), 'compact, no title');
+  await shot(p, '41-cards');
+  await shot(s.page, '42-mixed');
+  await fits();
+});
+
+test('countdown is set up in the settings window', async () => {
+  const p = s.panel;
+  await p.click('[data-card="countdown"] .card-row input');
+  await p.click('[data-card="countdown"] .link');
+  await p.fill('[data-card="countdown"] [aria-label="Name 1"]', 'Holiday');
+  await p.fill('[data-card="countdown"] [aria-label="Date 1"]', day(10));
+  await until(async () => (await names(s.page, 'countdown-list'))[0] === 'Holiday', 'on the card');
+  assert.equal(await s.page.locator('#countdown-list .when').textContent(), '10 days');
+});
+
+test('a deadline can still be added when the title is hidden', async () => {
+  await s.panel.click('[data-card="deadlines"] .link');
+  await s.panel.check('[data-card="deadlines"] >> text=Hide the title');
+  await until(() => s.page.evaluate(() => document.getElementById('deadlines').matches('.untitled')), 'hidden');
+  await s.page.click('#deadline-open');
+  assert.ok(await visible('deadline-title'));
+  await s.page.click('#deadline-cancel');
+});
+
+test('all cards on, with long lists, fit the screen at every text size and scaling', async () => {
+  await s.app.close();
+  mock.tasks = Array.from({ length: 30 }, (_, i) => mock.page({ id: `n${i}`, title: `Task number ${i + 1}`, due: day(0), type: i % 2 ? 'Deadline' : 'To-do' }));
+  edit((f) => { f.look = {}; f.cards = f.cards.map((c) => ({ ...c, on: true, compact: false, hideTitle: false, colour: null, title: '' })); });
+  for (const scale of ['1', '1.5', '2']) {
+    for (const text of ['small', 'large']) {
+      edit((f) => { f.look = { text }; });
+      s = await launch({}, [`--force-device-scale-factor=${scale}`]);
+      await until(async () => (await names(s.page)).length === 30, 'list');
+      await song({ wide: true });
+      await fits();
+      if (text === 'large') await shot(s.page, `43-all-${scale}`);
+      await s.app.close();
+    }
+  }
+  edit((f) => { f.look = {}; });
+});
+
+test('all cards off: no window, nothing running, and the settings bring them back', async () => {
+  edit((f) => { f.cards = f.cards.map((c) => ({ ...c, on: false })); });
+  const calls = mock.log.length;
+  s = await launchBare();
+  await sleep(700);
+  assert.equal((await cardsWindow()).visible, false);
+  assert.equal(mock.log.length, calls);
+  assert.equal(await s.app.evaluate(() => globalThis.t.helpers), 0);
+  const p = await openPanel('cards');
+  await p.click('[data-card="moon"] .card-row input');
+  await until(async () => (await cardsWindow()).visible, 'back');
   await s.app.close();
 });
 

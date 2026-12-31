@@ -1,7 +1,8 @@
 // The moon's phase, worked out offline (short form of Jean Meeus' formulas,
-// "Astronomical Algorithms" ch. 25, 47 and 48). Days are counted in India time.
+// "Astronomical Algorithms" ch. 25, 47 and 48). Days are counted in local time.
+const { localDay, daysBetween } = require('./dates');
+
 const DAY = 864e5;
-const INDIA = 5.5 * 36e5;
 const rad = Math.PI / 180;
 const mod360 = (x) => ((x % 360) + 360) % 360;
 
@@ -44,8 +45,7 @@ function moonAt(now = Date.now()) {
   const quarter = QUARTERS.find(([, target]) => Math.abs(next(target, now - DAY / 2) - now) <= DAY / 2);
   const events = [['New moon', next(0, now)], ['Full moon', next(180, now)]].sort((x, y) => x[1] - y[1]);
   const [name, at] = events[0];
-  const indiaDay = (ms) => Math.floor((ms + INDIA) / DAY);
-  const days = indiaDay(at) - indiaDay(now);
+  const days = daysBetween(localDay(new Date(now)), localDay(new Date(at)));
   return {
     name: quarter ? quarter[0] : BETWEEN[Math.floor(angle / 90)],
     lit, percent: Math.round(lit * 100), waxing: angle < 180,

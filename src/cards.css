@@ -1,0 +1,107 @@
+/* How cards look, wherever they are shown. Colours come from colour.js. */
+.board { position: relative; font: 16px/22px "Segoe UI", system-ui, sans-serif; }
+.board, .board * { box-sizing: border-box; }
+.board [hidden] { display: none !important; }
+
+.card { --row: 48px; --side: 26px; position: absolute; color: var(--text); border-radius: var(--corners); user-select: none; -webkit-app-region: drag; }
+.card.compact { --row: 38px; --side: 20px; }
+.card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--card); opacity: var(--alpha); }
+.body { position: relative; padding: 0 var(--side) calc(var(--row) - 25px); }
+.outlined .body { filter: drop-shadow(0 0 1px var(--outline)) drop-shadow(0 0 1px var(--outline)) drop-shadow(0 0 3px var(--outline)); }
+.body > :is(ul, form, .banner, textarea), .card :is(button, input, textarea) { -webkit-app-region: no-drag; }
+
+.card header { height: calc(var(--row) + 15px); padding-top: 12px; position: relative; display: flex; align-items: center; gap: 12px; }
+.compact header { height: 44px; padding-top: 4px; }
+.card header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--line); }
+.card h1 { font-size: 18px; line-height: 24px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
+.compact h1 { font-size: 16px; }
+.untitled .body { padding-top: 10px; padding-bottom: 10px; }
+.untitled h1 { visibility: hidden; }
+.untitled header { height: 34px; padding: 0; }
+.untitled header::after, .untitled header:not(:has(> button)):not(:has(> span:not(:empty))) { display: none; }
+#status-note { font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+.list { list-style: none; margin: 0; padding: 0; overflow-y: auto; margin-right: -14px; padding-right: 14px; }
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+.cut #today-list { border-bottom: 1px solid var(--line); }
+.row { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 0 calc((var(--row) - 22px) / 2); display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); }
+:is(#deadline-list, #countdown-list) .row:last-child { border-bottom-color: transparent; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.when { color: var(--muted); white-space: nowrap; }
+.soon { color: var(--accent); font-weight: 600; }
+.when.coral { color: var(--coral); }
+#today-list .when { font-size: 13px; }
+.ticked .name { color: var(--muted); text-decoration: line-through; }
+.card .quiet { color: var(--muted); }
+.bar { height: 10px; margin-top: 6px; border-radius: 5px; background: var(--line); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+
+.card :is(button, input, textarea) { font: inherit; color: inherit; }
+.card button { background: none; border: 0; padding: 0; }
+.card button:not(:disabled) { cursor: pointer; }
+.card :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .box { width: 19px; height: 19px; margin-top: 1px; flex: none; border: 1.5px solid var(--accent); border-radius: 6px; position: relative; }
+.card .box::before { content: ""; position: absolute; inset: -13px -8px; } /* easier to hit */
+.compact .box::before { inset: -8px; }
+.card .box:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.card .box[aria-checked="true"] { background: var(--accent); }
+.card .link { color: var(--accent); }
+.card .link:hover { text-decoration: underline; }
+
+.add { height: var(--row); display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.card .add input { flex: 1; min-width: 0; height: 32px; padding: 0; background: none; border: 0; outline: 0; color: var(--text); user-select: text; }
+.add:focus-within .plus { color: var(--accent); }
+.card ::placeholder { color: var(--muted); opacity: 1; }
+.card #deadline-open { width: 32px; height: 32px; margin-right: -10px; border-radius: 8px; color: var(--muted); font-size: 20px; line-height: 30px; }
+.card #deadline-open:hover, .card #deadline-open[aria-expanded="true"] { color: var(--accent); }
+
+#deadline-form { display: grid; gap: 12px; padding: 14px 0; }
+#deadline-form { border-bottom: 1px solid var(--line); }
+.card :is(#deadline-title, #deadline-date) {
+  width: 100%; height: 38px; padding: 0 12px; background: transparent; border: 1px solid var(--line); border-radius: 10px; user-select: text;
+}
+#deadline-form input:focus { border-color: var(--accent); outline: 0; }
+.card .buttons { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+.card #deadline-date { flex: 1; min-width: 0; width: auto; color: var(--text); font-size: 15px; }
+.card .primary { height: 36px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: var(--onAccent); font-weight: 600; }
+.card :disabled { opacity: .55; }
+.card .message { margin: 0; font-size: 14px; line-height: 20px; color: var(--text); }
+#task-error { padding-bottom: 4px; }
+.banner { padding: 11px 0; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--line); }
+.banner .link { margin-left: 6px; }
+
+.media { display: flex; align-items: center; gap: 16px; padding-top: 22px; }
+:is(#moon, #playing) .body { padding-bottom: 22px; }
+.untitled .media { padding-top: 12px; }
+.compact .media { padding-top: 14px; }
+.compact.untitled .media { padding-top: 4px; }
+:is(#moon, #playing).compact .body { padding-bottom: 14px; }
+.art { width: 72px; height: 72px; flex: none; }
+.art canvas, .art svg { display: block; width: 72px; height: 72px; border-radius: 12px; }
+:is(#moon, #playing) svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#no-art { border: 1px solid var(--line); }
+.details { flex: 1; min-width: 0; }
+.line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.details .quiet { font-size: 14px; line-height: 20px; min-height: 20px; }
+.card .controls { display: flex; gap: 6px; margin: 2px 0 -4px -6px; }
+.controls button { width: 32px; height: 32px; border-radius: 8px; }
+.controls button:hover:enabled { background: var(--line); }
+.controls svg { display: block; width: 22px; height: 22px; margin: 5px; }
+.controls button:disabled { opacity: .3; }
+#moon .dark { stroke-opacity: .35; stroke-width: 1; }
+#moon .craters { stroke-opacity: .55; stroke-width: 1; }
+.compact .art, .compact .art :is(canvas, svg) { width: 54px; height: 54px; }
+.compact .controls { margin-top: 0; }
+.compact .controls button { height: 26px; }
+.compact .controls svg { margin: 2px 5px; }
+
+.card #note-text { display: block; width: 100%; height: calc(5 * 22px + 24px); padding: 12px 0; background: none; border: 0; outline: 0; resize: none; user-select: text; cursor: text; }
+.card.compact #note-text { height: calc(3 * 22px + 16px); padding: 8px 0; }
+#note .body { padding-bottom: 14px; }
+.card #note-text[data-size="small"] { font-size: 14px; line-height: 20px; }
+.card #note-text[data-size="large"] { font-size: 19px; line-height: 27px; }
+#note-text::-webkit-scrollbar { width: 6px; }
+#note-text::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; } }

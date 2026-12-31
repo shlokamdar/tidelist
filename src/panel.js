@@ -3,25 +3,14 @@
 const api = window.widget;
 const $ = (id) => document.getElementById(id);
 let state = null;
-let tab = location.hash.slice(1) || 'data';
+let tab = location.hash.slice(1) || 'look';
 let step = 0;
 let connecting = false;    // the Notion form is open
 let offer = 0;             // unfinished tasks that could be copied across
 let message = '';
 let autoStart = true;
+const openCards = new Set(); // cards whose options are unfolded
 
-// h('button.primary', { onclick }, 'Text', child, ...)
-function h(what, props = {}, ...children) {
-  const [tag, ...classes] = what.split('.');
-  const node = document.createElement(tag);
-  if (classes.length) node.className = classes.join(' ');
-  for (const [name, value] of Object.entries(props)) {
-    if (name in node && !name.startsWith('aria')) node[name] = value;
-    else node.setAttribute(name, value);
-  }
-  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-}
 const button = (text, onclick, kind = 'button', props = {}) => h(`button.${kind}`, { type: 'button', onclick, ...props }, text);
 
 async function run(node, promise) {
@@ -129,7 +118,7 @@ function dataSection() {
     state.storage === 'notion' && !connecting ? h('div.actions', {}, button('Change Notion key', () => { connecting = true; message = ''; render(); }, 'link', { id: 'change-key' })) : null,
     h('h2', {}, 'Export and import'),
     h('p.quiet', {}, laptop
-      ? 'Tasks on this laptop do not sync. Export them before you uninstall Tidelist or change laptops. Importing only adds tasks; it never changes the ones you have.'
+      ? `${WARNING} Importing only adds tasks; it never changes the ones you have.`
       : 'Export saves a copy of your unfinished Notion tasks. Import works when tasks are saved on this laptop.'),
     h('div.actions', {}, exp, laptop ? imp : null),
     laptop ? h('h2', {}, 'Restore a backup') : null,
@@ -139,10 +128,203 @@ function dataSection() {
   ];
 }
 
+// ---------- look ----------
+
+const THEMES = [['Deep sea', '#182534'], ['Charcoal', '#25282E'], ['Sage', '#DDE7DA'], ['Sand', '#F3E9DB'], ['Blush', '#F5DEE3'], ['Lavender', '#DFDCF3']];
+
+function segmented(name, label, choices, value, pick) {
+  return h('fieldset.segmented', {}, h('legend', {}, label), h('div', {}, ...choices.map(([v, text]) => {
+    const input = h('input', { type: 'radio', name, value: String(v), checked: v === value });
+    input.onchange = () => pick(v);
+    return h('label', {}, input, h('span', {}, text));
+  })));
+}
+
+// Saves and shows at once. The page is not redrawn, so a slider can keep moving.
+function setLook(patch) {
+  state.look = { ...state.look, ...patch };
+  api.saveLook(state.look);
+  drawPreview();
+}
+
+function slider(name, label, max, unit) {
+  const out = h('output', {}, `${state.look[name]}${unit}`);
+  const input = h('input', { type: 'range', id: `look-${name}`, min: 0, max, value: state.look[name] });
+  input.oninput = () => { out.textContent = `${input.value}${unit}`; setLook({ [name]: Number(input.value) }); };
+  return h('label.slider', {}, h('span', {}, label), input, out);
+}
+
+function colours(name, value, pick, first) {
+  const custom = !(first && value === null) && !THEMES.some(([, c]) => c.toLowerCase() === value?.toLowerCase());
+  const option = (text, c) => {
+    const input = h('input', { type: 'radio', name, value: c || 'theme', checked: !custom && (c?.toLowerCase() || null) === (value?.toLowerCase() || null) });
+    input.onchange = () => { pick(c); render(); };
+    const dot = h('i');
+    if (c) dot.style.background = c;
+    return h('label.swatch', { title: text }, input, dot, h('span', {}, text));
+  };
+  const own = h('input', { type: 'color', value: value || state.look.colour, 'aria-label': 'Your own colour' });
+  own.oninput = () => pick(own.value);
+  own.onchange = () => { pick(own.value); render(); };
+  return h('div.swatches', {}, first ? option(first, null) : null, ...THEMES.map(([text, c]) => option(text, c)),
+    h(`label.swatch${custom ? '.chosen' : ''}`, { title: 'Your own colour' }, own, h('span', {}, 'Your own')));
+}
+
+function lookControls() {
+  const { look } = state;
+  return h('div.controls-column', {},
+    h('h2', {}, 'Theme'),
+    colours('theme', look.colour, (c) => setLook({ colour: c })),
+    slider('transparency', 'Transparency', 100, '%'),
+    slider('corners', 'Corners', 28, ' px'),
+    segmented('text', 'Text size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], look.text, (v) => setLook({ text: v })),
+    segmented('textColour', 'Text colour', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.textColour, (v) => setLook({ textColour: v })),
+    segmented('columns', 'Columns', [[1, 'One'], [2, 'Two']], look.columns, (v) => setLook({ columns: v })),
+    segmented('side', 'Side of the screen', [['left', 'Left'], ['right', 'Right']], look.side, (v) => setLook({ side: v })),
+    h('div.actions', {}, button('Reset to default', () => { setLook(state.defaultLook); render(); }, 'button', { id: 'reset-look' })));
+}
+
+const lookSection = () => [h('div.with-preview', {}, lookControls(), previewBox)];
+
+// ---------- live preview ----------
+
+const nothing = async () => ({ ok: true });
+const previewApi = new Proxy({}, { get: () => nothing }); // the preview never changes anything
+const previewRoot = h('div.board');
+const previewScale = h('div', {}, previewRoot);
+const previewBox = h('div.preview', { 'aria-hidden': 'true', inert: true }, previewScale);
+const preview = createBoard(previewRoot, {
+  api: previewApi,
+  onSize(width, height) { // small enough to see every card
+    if (width) previewScale.style.zoom = Math.min(0.65, (previewBox.clientWidth - 32) / width, (previewBox.clientHeight - 32) / height);
+  }
+});
+
+function drawPreview() {
+  const row = (id, title, extra = {}) => ({ id, title, ticked: false, undo: false, overdue: false, ...extra });
+  const { show, coral } = state.cards.find((c) => c.id === 'deadlines').options;
+  const later = (n) => { const d = new Date(`${state.today}T12:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  const deadline = (id, title, n, left) => row(id, title, { label: show === 'date' ? later(n) : left, soon: n <= 2, coral: n < 0 || (coral > 0 && n <= coral) });
+  const kept = state.cards.find((c) => c.id === 'today').options.finished === 'midnight';
+  const cards = state.cards.map((c) => (c.id === 'countdown' && !c.options.items.length
+    ? { ...c, options: { items: [{ name: 'Holiday', date: '2027-08-14', yearly: true }] } } : c));
+  preview.render({
+    look: state.look, cards, maxWidth: 780, maxHeight: 1000,
+    data: {
+      today: state.today, moon: state.moon, note: { text: 'Books to return', version: 0 },
+      playing: { song: { title: 'A song', artist: 'An artist', playing: true, prev: true, toggle: true, next: true, art: null, artId: 0 } },
+      tasks: {
+        loaded: true, refreshing: false, problem: null, notice: null,
+        today: [row('a', 'Reply to emails'), row('b', 'Buy a notebook', { overdue: true }), row('c', 'Finish the draft'), ...(kept ? [row('d', 'Water the plants', { ticked: true })] : [])],
+        deadlines: [deadline('e', 'Assignment', 2, '2 days'), deadline('f', 'Application', 6, '6 days')]
+      }
+    }
+  });
+}
+
+// ---------- cards ----------
+
+function saveCards() {
+  api.saveCards(state.cards);
+  drawPreview();
+}
+
+function moveCard(from, to) {
+  if (to < 0 || to >= state.cards.length || from === to) return;
+  const [card] = state.cards.splice(from, 1);
+  state.cards.splice(to, 0, card);
+  saveCards();
+  render();
+  document.querySelector(`[data-card="${card.id}"] .grip`)?.focus();
+}
+
+function dates(card, option, name) {
+  const items = card.options[name];
+  const rows = items.map((item) => ({ ...item }));
+  while (rows.length < option.dates) rows.push({ name: '', date: '', yearly: false });
+  const keep = () => {
+    card.options[name] = rows.filter((r) => r.name.trim() && r.date).map((r) => ({ ...r }));
+    saveCards();
+  };
+  return h('fieldset.dates', {}, h('legend', {}, option.label), ...rows.map((r, i) => {
+    const text = h('input', { type: 'text', value: r.name, maxLength: 80, placeholder: 'Name', 'aria-label': `Name ${i + 1}` });
+    const date = h('input', { type: 'date', value: r.date, 'aria-label': `Date ${i + 1}` });
+    const yearly = h('input', { type: 'checkbox', checked: r.yearly });
+    text.oninput = () => { r.name = text.value; keep(); };
+    date.oninput = () => { r.date = date.value; keep(); };
+    yearly.onchange = () => { r.yearly = yearly.checked; keep(); };
+    return h('div.date-row', {}, text, date, h('label.check', {}, yearly, 'Every year'),
+      button('Clear', () => { Object.assign(r, { name: '', date: '', yearly: false }); keep(); render(); }, 'link', { 'aria-label': `Clear ${i + 1}` }));
+  }));
+}
+
+function check(label, value, set) {
+  const input = h('input', { type: 'checkbox', checked: value });
+  input.onchange = () => set(input.checked);
+  return h('label.check', {}, input, label);
+}
+
+function cardOptions(card, meta) {
+  const title = h('input', { type: 'text', value: card.title, maxLength: 40, placeholder: meta.name, 'aria-label': 'Title' });
+  title.oninput = () => { card.title = title.value; saveCards(); };
+  const id = card.id;
+  return h('div.options', {},
+    ...Object.entries(meta.options).map(([name, option]) => {
+      const set = (v) => { card.options[name] = v; saveCards(); };
+      if (option.dates) return dates(card, option, name);
+      if (option.toggle) return check(option.label, card.options[name], set);
+      return segmented(`${id}-${name}`, option.label, option.choices, card.options[name], set);
+    }),
+    segmented(`${id}-size`, 'Size', [[false, 'Normal'], [true, 'Compact']], card.compact, (v) => { card.compact = v; saveCards(); }),
+    h('label.field', {}, h('span', {}, 'Title'), title),
+    check('Hide the title', card.hideTitle, (v) => { card.hideTitle = v; saveCards(); }),
+    h('fieldset.segmented', {}, h('legend', {}, 'Colour'), colours(`${id}-colour`, card.colour, (c) => { card.colour = c; saveCards(); }, 'Match theme')));
+}
+
+let dragged = null;
+function cardList(withOptions) {
+  return h('ul.cards', { id: 'card-list' }, ...state.cards.map((card, index) => {
+    const meta = CARDS.get(card.id);
+    const name = card.title || meta.name;
+    const grip = h('button.grip', { type: 'button', title: 'Drag to reorder, or use the arrow keys', 'aria-label': `Move ${name}` }, '⠿');
+    grip.onkeydown = (e) => {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (by) { e.preventDefault(); moveCard(index, index + by); }
+    };
+    const on = check(name, card.on, (v) => { card.on = v; saveCards(); });
+    const item = h('li', { 'data-card': card.id }, h('div.card-row', {}, grip, on,
+      withOptions ? button(openCards.has(card.id) ? 'Close' : 'Options', () => {
+        if (!openCards.delete(card.id)) openCards.add(card.id);
+        render();
+      }, 'link', { 'aria-expanded': String(openCards.has(card.id)), 'aria-label': `Options for ${name}` }) : null),
+    withOptions && openCards.has(card.id) ? cardOptions(card, meta) : null);
+    // Draggable only by its grip, so text fields inside still work.
+    grip.onmousedown = () => { item.draggable = true; };
+    item.ondragstart = (e) => { dragged = card.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.id); item.classList.add('dragged'); };
+    item.ondragend = () => { dragged = null; item.draggable = false; item.classList.remove('dragged'); };
+    item.ondragover = (e) => { if (dragged) { e.preventDefault(); item.classList.toggle('over', dragged !== card.id); } };
+    item.ondragleave = () => item.classList.remove('over');
+    item.ondrop = (e) => {
+      e.preventDefault();
+      item.classList.remove('over');
+      const from = state.cards.findIndex((c) => c.id === dragged);
+      if (from >= 0) moveCard(from, index);
+    };
+    return item;
+  }));
+}
+
+const cardsSection = () => [h('p.quiet', {}, 'Drag a card by its handle to change the order.'), cardList(true)];
+
 // ---------- pages ----------
 
-const TABS = [['data', 'Tasks and data', dataSection]];
-const STEPS = [['Where should your tasks be saved?', () => [...storageSection(), h('p.quiet', {}, 'Tasks on this laptop do not sync. Export them before you uninstall Tidelist or change laptops. You can change this later.')]]];
+const WARNING = 'Tasks on this laptop do not sync. Export them before you uninstall Tidelist or change laptops.';
+const TABS = [['look', 'Look', lookSection], ['cards', 'Cards', cardsSection], ['data', 'Tasks and data', dataSection]];
+const STEPS = [
+  ['Where should your tasks be saved?', () => [...storageSection(), h('p.quiet', {}, `${WARNING} You can change this later.`)]],
+  ['Which cards do you want?', () => [h('p.quiet', {}, 'You can change these, and their options, at any time.'), cardList(false)]],
+  ['Pick a look', lookSection]
+];
 
 function render() {
   if (!state) return;
@@ -166,18 +348,21 @@ function render() {
     const auto = h('input', { type: 'checkbox', id: 'autostart', checked: autoStart, onchange: (e) => { autoStart = e.target.checked; } });
     const next = button(last ? 'Put it on my desktop' : 'Next', async () => {
       message = '';
-      if (!last) { step++; main.scrollTop = 0; render(); return; }
+      if (!last) { step++; main.scrollTop = 0; render(); $('title').focus(); return; }
       const result = await run(next, api.finishSetup({ autoStart }));
       if (result.ok) window.close();
-    }, 'primary', { id: 'next', disabled: connecting });
+    }, 'primary', { id: 'continue', disabled: connecting });
     $('footer').replaceChildren(
       step ? button('Back', () => { step--; message = ''; render(); }, 'button', { id: 'back' }) : '',
       h('span.grow'), last ? h('label.check', {}, auto, 'Start with Windows') : '', next);
   }
   main.scrollTop = top;
+  if (previewBox.isConnected) drawPreview();
 }
 
-api.onTab((next) => { tab = next; render(); });
+api.onTab((next) => { tab = next; message = ''; render(); });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
 api.onPanel((next) => {
   const busy = connecting && state; // do not wipe a form that is being filled in
   state = next;

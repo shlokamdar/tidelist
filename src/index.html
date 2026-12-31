@@ -3,67 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Tidelist</title>
+  <title>Tidelist cards</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="cards.css">
 </head>
 <body>
-  <main id="app">
-    <section class="card" id="today" aria-labelledby="today-title" hidden>
-      <header><h1 id="today-title">Today</h1><span id="note" role="status"></span></header>
-      <div class="banner" id="banner" role="alert" hidden><span id="banner-text"></span><button class="link" id="banner-action" type="button"></button></div>
-      <ul class="list" id="today-list" aria-label="Tasks for today"></ul>
-      <form class="add" id="task-form" novalidate>
-        <span class="plus" aria-hidden="true">+</span>
-        <input id="task-title" type="text" maxlength="500" placeholder="Add a task" aria-label="Add a task" autocomplete="off">
-      </form>
-      <p class="message" id="task-error" role="alert" hidden></p>
-    </section>
-
-    <section class="card" id="deadlines" aria-labelledby="deadlines-title" hidden>
-      <header><h1 id="deadlines-title">Deadlines</h1><button id="deadline-open" type="button" aria-label="Add a deadline" title="Add a deadline" aria-expanded="false">+</button></header>
-      <form id="deadline-form" novalidate hidden>
-        <input id="deadline-title" type="text" maxlength="500" placeholder="Deadline name" aria-label="Deadline name" autocomplete="off">
-        <div class="buttons">
-          <input id="deadline-date" type="date" aria-label="Due date">
-          <button class="primary" id="deadline-save" type="submit">Add</button>
-          <button id="deadline-cancel" type="button">Cancel</button>
-        </div>
-        <p class="message" id="deadline-error" role="alert" hidden></p>
-      </form>
-      <ul class="list" id="deadline-list" aria-label="Deadlines"></ul>
-    </section>
-
-    <section class="card" id="extra" aria-label="Music and moon" hidden>
-      <div class="layer" id="music">
-        <div class="art">
-          <canvas id="art" width="144" height="144" hidden></canvas>
-          <svg id="no-art" viewBox="0 0 72 72" aria-hidden="true"><path d="M29 47V24l18-4v23M29 30l18-4"/><circle cx="24.5" cy="47" r="4.5"/><circle cx="42.5" cy="43" r="4.5"/></svg>
-        </div>
-        <div class="details">
-          <div class="line" id="song-title"></div>
-          <div class="line quiet" id="song-artist"></div>
-          <div class="controls">
-            <button id="prev" type="button" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M18 6v12l-9-6zM6.5 6v12"/></svg></button>
-            <button id="toggle" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><path id="toggle-icon"/></svg></button>
-            <button id="next" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 6v12l9-6zM17.5 6v12"/></svg></button>
-          </div>
-        </div>
-      </div>
-      <div class="layer" id="moon">
-        <svg class="art" viewBox="-36 -36 72 72" aria-hidden="true">
-          <clipPath id="lit-area"><path id="lit-clip"/></clipPath>
-          <circle class="dark" r="32"/>
-          <g clip-path="url(#lit-area)"><circle cx="-14" cy="-12" r="6"/><circle cx="-19" cy="9" r="3.5"/><circle cx="-7" cy="17" r="5"/><circle cx="12" cy="-16" r="4"/><circle cx="17" cy="6" r="6.5"/><circle cx="4" cy="1" r="3"/></g>
-          <path id="lit"/>
-        </svg>
-        <div class="details">
-          <div class="line" id="moon-name"></div>
-          <div class="line quiet" id="moon-lit"></div>
-          <div class="line quiet" id="moon-next"></div>
-        </div>
-      </div>
-    </section>
-  </main>
+  <main class="board" id="app"></main>
+  <script src="colour.js"></script>
+  <script src="board.js"></script>
+  <script src="cards/today.js"></script>
+  <script src="cards/deadlines.js"></script>
+  <script src="cards/moon.js"></script>
+  <script src="cards/playing.js"></script>
+  <script src="cards/countdown.js"></script>
+  <script src="cards/note.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

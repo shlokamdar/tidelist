@@ -2,8 +2,8 @@
 
 ## What's left (branch `public-version`, not merged)
 - [x] Stage 1: save tasks on the laptop, backups, export, import, switching with Notion
-- [ ] Stage 2: card system and look
-- [ ] Stage 3: the cards (Today, Deadlines, Moon, Now playing, Countdown, Quick note)
+- [x] Stage 2: card system and look
+- [x] Stage 3: the cards (Today, Deadlines, Moon, Now playing, Countdown, Quick note)
 - [ ] Stage 4: start screen and "Open Tidelist" window
 - [ ] Safe to share: check code and history for private details
 - [ ] Final test, package, and the Windows checks below

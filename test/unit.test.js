@@ -157,3 +157,37 @@ test('laptop file: a failed write changes nothing, in memory or on disk', async 
 test('laptop file: restore only accepts real backup names', () => {
   assert.throws(() => createLocal(tempDir()).restore('../../settings.json'));
 });
+
+test('colours: text can be read on every theme and on odd colours', () => {
+  const { palette, contrast } = require('../src/colour');
+  const themes = ['#182534', '#25282E', '#DDE7DA', '#F3E9DB', '#F5DEE3', '#DFDCF3', '#777777', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#808000', '#000000', '#ffffff'];
+  for (const card of themes) {
+    for (const see of [0, 50, 100]) {
+      const c = palette(card, 'auto', see);
+      for (const name of ['text', 'muted', 'accent', 'coral']) assert.ok(contrast(c[name], c.card) >= 4.5, `${name} on ${card}: ${contrast(c[name], c.card)}`);
+      assert.ok(contrast(c.onAccent, c.accent) >= 4.5, `onAccent on ${card}`);
+      assert.ok(c.alpha > 0);
+      if (see >= 50) assert.ok(c.outline);
+    }
+  }
+  assert.ok(palette('#F3E9DB', 'light', 0).outline, 'a hard-to-read choice gets an outline');
+  assert.equal(palette('#182534', 'auto', 0).outline, null);
+});
+
+test('settings: anything odd in the file falls back to something safe', () => {
+  const { cleanLook, cleanCards, DEFAULT_LOOK } = require('../src/settings');
+  assert.deepEqual(cleanLook('nonsense'), DEFAULT_LOOK);
+  assert.deepEqual(cleanLook({ transparency: 400, corners: -3, colour: 'url(x)', columns: 9 }), { ...DEFAULT_LOOK, transparency: 100, corners: 0 });
+  const cards = cleanCards([{ id: 'note', on: true }, { id: 'evil' }, { id: 'note' }, null, { id: 'countdown', options: { items: [{ name: 'a', date: '2027-02-30' }, ...Array(5).fill({ name: 'b', date: '2027-02-10' })] } }]);
+  assert.deepEqual(cards.map((c) => c.id), ['note', 'countdown', 'today', 'deadlines', 'moon', 'playing']);
+  assert.equal(cards[1].options.items.length, 3);
+});
+
+test('countdown: leap day birthdays and year ends', () => {
+  const { daysLeft, countLabel } = require('../src/cards/countdown');
+  assert.equal(daysLeft({ date: '2024-02-29', yearly: true }, '2027-02-27'), 1);
+  assert.equal(daysLeft({ date: '2024-02-29', yearly: true }, '2028-02-28'), 1);
+  assert.equal(daysLeft({ date: '2000-01-01', yearly: true }, '2026-12-31'), 1);
+  assert.equal(daysLeft({ date: '2000-12-31', yearly: true }, '2026-12-31'), 0);
+  assert.deepEqual([-1, 0, 1, 40, -9].map(countLabel), ['Yesterday', 'Today', 'Tomorrow', '40 days', '9 days ago']);
+});

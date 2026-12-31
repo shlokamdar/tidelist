@@ -1,12 +1,10 @@
-// What the third card shows: the current song, or the moon once nothing has
-// played for five minutes. Song details live in memory only: they are never
+// The Now playing card: the current song, until nothing has played for five
+// minutes. Song details live in memory only: they are never
 // saved, logged or sent anywhere except to the widget's own page.
 const { spawn } = require('node:child_process');
-const { moonAt } = require('./moon');
 
 const QUIET_MS = 5 * 60 * 1000;
 const RETRY_MS = 30000;
-const MOON_MS = 10 * 60 * 1000;
 const MAX_LINE = 8 * 1024 * 1024;
 const COMMANDS = ['prev', 'toggle', 'next'];
 
@@ -16,10 +14,9 @@ function createMedia({ helper, onChange }) {
   let song = null;      // the last song seen, forgotten after five quiet minutes
   let live = false;     // false once its tab or app has closed
   let artId = 0;
-  let quiet;            // timer that ends in the moon
+  let quiet;            // timer for the five minutes
   let quietOver = false;
   let retry;
-  let moonTimer;
 
   function stopQuiet() { clearTimeout(quiet); quiet = null; }
 
@@ -75,12 +72,10 @@ function createMedia({ helper, onChange }) {
       if (on) return;
       on = true;
       run();
-      moonTimer = setInterval(() => { if (!song) onChange(); }, MOON_MS);
     },
     stop() {
       on = false;
       clearTimeout(retry);
-      clearInterval(moonTimer);
       stopQuiet();
       const old = child;
       child = null;
@@ -92,8 +87,7 @@ function createMedia({ helper, onChange }) {
       if (COMMANDS.includes(command) && live && song?.[command]) child?.stdin.write(`${command}\n`);
     },
     view() {
-      if (!on) return null;
-      if (!song) return { moon: moonAt() };
+      if (!on || !song) return { song: null };
       const can = (name) => live && song[name] === true;
       return {
         song: {

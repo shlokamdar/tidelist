@@ -19,6 +19,11 @@ function createStore(dir, safeStorage) {
       return Array.isArray(c?.tasks) ? c : null;
     },
     saveCache: (c) => write('tasks.json', JSON.stringify(c)),
+    note: () => {
+      const n = readJson('note.json', null);
+      return typeof n?.text === 'string' ? { text: n.text, day: String(n.day) } : { text: '', day: '' };
+    },
+    saveNote: (n) => write('note.json', JSON.stringify(n)),
     async saveKey(key) {
       if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('encryption unavailable');
       write('key.bin', await safeStorage.encryptStringAsync(key));

@@ -52,7 +52,7 @@ function createTasks({ store, local, notion, settings, saveSettings, onChange })
     reopen: () => (running ? open() : undefined),
     refresh: () => model?.refresh(),
     model: () => model,
-    view: () => (model ? { ...model.view(), storage: settings().storage, notice } : null),
+    view: (options) => (model ? { ...model.view(options), storage: settings().storage, notice } : null),
     dismissNotice() { notice = null; onChange(); },
 
     // Returns how many unfinished tasks could be copied across. Nothing is copied yet.

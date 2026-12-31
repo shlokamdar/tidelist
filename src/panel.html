@@ -4,16 +4,25 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Tidelist</title>
+  <link rel="stylesheet" href="cards.css">
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
   <nav id="tabs" role="tablist" aria-label="Settings" hidden></nav>
   <main>
     <p id="step" hidden></p>
-    <h1 id="title"></h1>
+    <h1 id="title" tabindex="-1"></h1>
     <div id="content"></div>
   </main>
   <footer id="footer" hidden></footer>
+  <script src="colour.js"></script>
+  <script src="board.js"></script>
+  <script src="cards/today.js"></script>
+  <script src="cards/deadlines.js"></script>
+  <script src="cards/moon.js"></script>
+  <script src="cards/playing.js"></script>
+  <script src="cards/countdown.js"></script>
+  <script src="cards/note.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>
