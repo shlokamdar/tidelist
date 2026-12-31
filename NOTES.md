@@ -13,7 +13,7 @@
 The app was built on a Linux cloud machine, so these need checking on Windows. Seen working on the owner's laptop so far: the `.exe` starts, the cards sit at the top right with real tasks, the moon is right, and Now playing shows a real song with its art. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`
 1. The `.exe` starts and shows the three-step start screen.
 2. The cards stay behind other windows, also after a click, and are not in the taskbar or Alt+Tab.
-3. **Win+D: fixed in 2.1.0, but only tested in a simulation.** Version 2.0 made the desktop the owner of its window, which did not work on the owner's laptop. Now the app checks a few times a second whether the desktop covers the cards, and lifts them just in front of it until an app is used again (`src/desktop.js`).
+3. **Win+D: still being fixed.** 2.0 made the desktop the owner of the window; that failed on the owner's laptop, and so did the first version in 2.1.0. 2.1.1 lifts the cards whenever the desktop covers them (`src/desktop.js`), and the tray has "Copy Win+D report" (kinds of windows only, no titles). Remove that item once this works.
 4. At 100% transparency, boxes and buttons still react to clicks.
 5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session reads the song correctly; the buttons are not confirmed.
 6. Export, Import and Restore open normal Windows dialogs.

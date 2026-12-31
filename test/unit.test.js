@@ -207,6 +207,7 @@ function fakeWindows(iconsIn) {
   let front = 0;
   let icons = iconsIn;
   let puts = 0;
+  let refuse = null;
   const add = (h, cls, top = false) => { w.set(h, { cls, top, min: false }); };
   const place = (h, after) => {
     stack = stack.filter((x) => x !== h);
@@ -231,12 +232,14 @@ function fakeWindows(iconsIn) {
       inFront: (h) => stack[stack.indexOf(h) - 1] || 0,
       foreground: () => front, className: (h) => w.get(h).cls, topmost: (h) => w.get(h).top,
       minimised: (h) => w.get(h).min, visible: () => true, restore: (h) => { w.get(h).min = false; },
-      put(h, after) { puts++; place(h, after); },
-      createMarker() { add(50, 'Static'); stack.unshift(50); return 50; }
+      helper: (h) => h === 30, cloaked: () => false,
+      put(h, after) { puts++; if (after === refuse) return false; place(h, after); return true; }
     },
     showDesktop(host) { icons = host; raise(host); front = host; },
+    raise(h) { raise(h); front = h; },
     openApp(h, host) { icons = host; if (host === 20) { stack = stack.filter((x) => x !== 20); stack.push(20); } else { stack = stack.filter((x) => x !== 21); stack.splice(-1, 0, 21); } raise(h); front = h; },
     click(h) { front = h; },
+    refuse(h) { refuse = h; },
     inFrontOf: (a, b) => stack.indexOf(a) < stack.indexOf(b),
     puts: () => puts
   };
@@ -279,8 +282,21 @@ test('the cards never cover an app, even if Windows leaves the desktop lifted', 
   const keeper = createKeeper(f.api, () => 30);
   f.showDesktop(20);
   keeper.look();
-  f.click(41);
+  f.raise(41);
   for (let i = 0; i < 5; i++) { keeper.look(); assert.ok(f.inFrontOf(41, 30)); }
+});
+
+test('Win+D works when Windows still names the covered app, and refuses a place behind the taskbar', () => {
+  const { createKeeper } = require('../src/desktop');
+  const f = fakeWindows(20);
+  const keeper = createKeeper(f.api, () => 30);
+  keeper.settle();
+  f.refuse(10);
+  f.showDesktop(20);
+  f.click(40); // covered by the desktop, but still named as in use
+  keeper.look();
+  assert.ok(f.inFrontOf(30, 20));
+  assert.match(keeper.report(), /covered true/);
 });
 
 test('the Windows calls are declared in a way the library accepts', () => {

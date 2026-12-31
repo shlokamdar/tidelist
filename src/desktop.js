@@ -11,10 +11,12 @@ const GW_HWNDPREV = 3; // the window in front
 const GWL_EXSTYLE = -20;
 const WS_EX_TOPMOST = 0x8;
 const WS_EX_TOOLWINDOW = 0x80;
-const WS_POPUP = 0x80000000;
+const WS_EX_NOACTIVATE = 0x08000000;
+const DWMWA_CLOAKED = 14; // drawn nowhere, though Windows calls it visible
 const SW_SHOWNOACTIVATE = 4;
 const LOOK_MS = 150;
-const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd']);
+const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow',
+  'XamlExplorerHostIslandWindow', 'ForegroundStaging', 'MultitaskingViewFrame', 'TaskListThumbnailWnd']);
 
 const PROTOTYPES = {
   FindWindowExW: 'intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, str16 cls, str16 name)',
@@ -25,14 +27,16 @@ const PROTOTYPES = {
   IsIconic: 'int __stdcall IsIconic(intptr_t hwnd)',
   IsWindowVisible: 'int __stdcall IsWindowVisible(intptr_t hwnd)',
   ShowWindow: 'int __stdcall ShowWindow(intptr_t hwnd, int cmd)',
-  SetWindowPos: 'int __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint flags)',
-  CreateWindowExW: 'intptr_t __stdcall CreateWindowExW(uint ex, str16 cls, str16 name, uint style, int x, int y, int w, int h, intptr_t parent, intptr_t menu, intptr_t instance, intptr_t param)'
+  SetWindowPos: 'int __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint flags)'
 };
 
 function loadUser32() {
   if (process.platform !== 'win32') return null;
   try {
-    const user32 = require('koffi').load('user32.dll');
+    const koffi = require('koffi');
+    const user32 = koffi.load('user32.dll');
+    let cloak = null;
+    try { cloak = koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint what, _Out_ int *value, uint size)'); } catch { /* not needed */ }
     const f = Object.fromEntries(Object.entries(PROTOTYPES).map(([name, p]) => [name, user32.func(p)]));
     const handle = (h) => Number(h); // the library returns a number or a BigInt
     return {
@@ -45,21 +49,23 @@ function loadUser32() {
         return String.fromCharCode(...text.subarray(0, f.GetClassNameW(h, text, 64)));
       },
       topmost: (h) => (f.GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) !== 0,
+      helper: (h) => (f.GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) !== 0,
+      cloaked(h) { const v = [0]; return !!cloak && cloak(h, DWMWA_CLOAKED, v, 4) === 0 && v[0] !== 0; },
       minimised: (h) => f.IsIconic(h) !== 0,
       visible: (h) => f.IsWindowVisible(h) !== 0,
       restore: (h) => { f.ShowWindow(h, SW_SHOWNOACTIVATE); },
-      put: (h, after) => { f.SetWindowPos(h, after, 0, 0, 0, 0, FLAGS); },
-      createMarker: () => handle(f.CreateWindowExW(WS_EX_TOOLWINDOW, 'Static', null, WS_POPUP, 0, 0, 0, 0, 0, 0, 0, 0))
+      put: (h, after) => f.SetWindowPos(h, after, 0, 0, 0, 0, FLAGS) !== 0
     };
-  } catch {
+  } catch (err) {
+    problem = String(err?.message || err);
     return null;
   }
 }
 
 // api: the calls above. card: gives the handle of the cards' window, or 0.
 function createKeeper(api, card) {
-  let marker = 0;    // an invisible window kept right behind the lifted desktop
   let lifted = false;
+  const history = []; // what the windows did lately, for the report
 
   // The window that holds the desktop icons: Progman, or a WorkerW.
   function desktop() {
@@ -75,35 +81,52 @@ function createKeeper(api, card) {
     return false;
   }
 
-  // An app is being used, so the cards belong at the back whatever else is true.
-  function appInFront(me) {
+  // Is an app being used? One that the desktop covers does not count: right
+  // after Win+D, Windows can still name the covered app as the one in use.
+  function appInFront(me, icons) {
     const h = api.foreground();
-    return !!h && h !== me && api.visible(h) && !api.minimised(h) && !api.topmost(h) && !SHELL.has(api.className(h));
+    return !!h && h !== me && api.visible(h) && !api.minimised(h) && !api.topmost(h) && !api.helper(h)
+      && !api.cloaked(h) && !SHELL.has(api.className(h)) && !isBehind(h, icons);
   }
 
   // In front of the desktop, but behind the taskbar and everything else on top.
   function lift(me, icons) {
     if (api.minimised(me)) api.restore(me);
-    let above = api.inFront(icons);
-    for (let n = 0; above && n < 2000 && (above === me || !api.topmost(above)); n++) above = api.inFront(above);
-    api.put(me, above || HWND_TOPMOST);
+    api.put(me, HWND_TOPMOST);
+    // Windows refuses a place behind some of its own windows, so try the next one.
+    for (let h = api.inFront(icons), n = 0; h && n < 2000; h = api.inFront(h), n++) {
+      if (h !== me && api.topmost(h) && api.put(me, h)) break;
+    }
+    if (isBehind(me, icons)) api.put(me, HWND_TOPMOST);
   }
 
   function look() {
     const me = card();
     if (!me) { lifted = false; return; }
     const icons = desktop();
-    const show = !!icons && !appInFront(me) && isBehind(lifted ? marker : me, icons);
-    if (show === lifted) return;
-    if (show) {
-      marker ||= api.createMarker();
-      if (!marker) return;
-      api.put(marker, icons);
-      lift(me, icons);
-    } else {
+    const covered = !!icons && isBehind(me, icons);
+    const busy = !!icons && appInFront(me, icons);
+    note(me, icons, covered, busy);
+    if (lifted && (busy || !icons)) {
       api.put(me, HWND_BOTTOM);
+      lifted = false;
+    } else if (covered && !busy) {
+      lift(me, icons);
+      lifted = true;
     }
-    lifted = show;
+  }
+
+  // Only kinds of windows are noted, never their titles.
+  function note(me, icons, covered, busy) {
+    const name = (h) => (h ? api.className(h) : 'none');
+    const front = api.foreground();
+    const last = history.at(-1);
+    const state = [front, icons, covered, busy, lifted, api.minimised(me), api.topmost(me)].join();
+    if (last?.state === state) return;
+    const list = [];
+    for (let h = icons || me, n = 0; h && n < 12; h = api.inFront(h)) if (api.visible(h)) { list.unshift(`${h === me ? 'CARDS' : name(h)}${api.topmost(h) ? '^' : ''}${api.minimised(h) ? '_' : ''}`); n++; }
+    history.push({ state, line: `${new Date().toISOString().slice(11, 23)} in use: ${name(front)} | icons: ${name(icons)} | covered ${covered} app ${busy} lifted ${lifted} | cards minimised ${api.minimised(me)} top ${api.topmost(me)} | front to back: ${list.join(' > ')}` });
+    if (history.length > 40) history.shift();
   }
 
   return {
@@ -113,25 +136,29 @@ function createKeeper(api, card) {
       const me = card();
       if (me && !lifted) api.put(me, HWND_BOTTOM);
       look();
-    }
+    },
+    report: () => history.map((e) => e.line).join('\n')
   };
 }
 
 let keeper = null;
+let problem = '';
 
 // Starts keeping the window that `current` returns in its place.
 function keep(current) {
   const api = loadUser32();
-  if (!api) return;
+  if (!api) { problem ||= 'Windows calls are not available.'; return; }
   keeper = createKeeper(api, () => {
     const win = current();
     return win && !win.isDestroyed() && win.isVisible() ? Number(win.getNativeWindowHandle().readBigInt64LE(0)) : 0;
   });
-  setInterval(() => { try { keeper.look(); } catch { /* keep running */ } }, LOOK_MS);
+  setInterval(() => { try { keeper.look(); } catch (err) { problem = String(err?.message || err); } }, LOOK_MS);
 }
 
 function settle() {
-  try { keeper?.settle(); } catch { /* keep running */ }
+  try { keeper?.settle(); } catch (err) { problem = String(err?.message || err); }
 }
 
-module.exports = { keep, settle, createKeeper, PROTOTYPES };
+const report = () => `${problem ? `Problem: ${problem}\n` : ''}${keeper?.report() || 'Nothing noted yet.'}`;
+
+module.exports = { keep, settle, report, createKeeper, PROTOTYPES };
