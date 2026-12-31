@@ -1,7 +1,7 @@
-// Opens a task inside its card: name, date and subtasks. Used by the Today and
-// Deadlines cards. Text only ever goes in as text, never as HTML.
-function createTaskEditor(ui, prefix, redraw) {
-  const { h, api } = ui;
+// Shows a task's subtasks under it, and opens a task inside its card to edit it.
+// Used by the Today, Deadlines and This week cards. Text only ever goes in as text, never as HTML.
+function createTaskEditor(ui, prefix, redraw, { folded = false } = {}) {
+  const { h, svg, api } = ui;
   let open = null; // { id, el, update }
 
   const failed = () => ({ ok: false, message: 'Not saved. Something went wrong.' });
@@ -80,6 +80,34 @@ function createTaskEditor(ui, prefix, redraw) {
     open?.el.scrollIntoView({ block: 'nearest' });
   }
 
+  // Subtasks show unless they are folded away; main remembers which were flipped.
+  const foldKey = (task) => `${prefix}-${task.id}`;
+  const isFolded = (task) => ui.flipped().includes(foldKey(task)) !== folded;
+
+  let trouble = null; // { id, message }: a subtask that could not be saved
+  let timer;
+  async function tickStep(task, step) {
+    clearTimeout(timer);
+    const had = trouble;
+    trouble = null;
+    if (had) redraw();
+    const result = await api.setStep(task.id, step.id, !step.done).catch(failed);
+    if (result.ok) return;
+    trouble = { id: task.id, message: result.message };
+    timer = setTimeout(() => { trouble = null; redraw(); }, 10000);
+    redraw();
+  }
+
+  function under(task) {
+    if (task.ticked || !task.steps?.length || isFolded(task)) return [];
+    const rows = task.steps.map((x) => h(`li.sub${x.done ? '.ticked' : ''}`, {},
+      h('button.box', { type: 'button', role: 'checkbox', 'aria-checked': String(x.done), 'aria-label': x.title, 'data-key': `${prefix}-sub-${task.id}-${x.id}`, onclick: () => tickStep(task, x) }),
+      h('span.sub-name', { title: x.title }, x.title)));
+    if (trouble?.id === task.id) rows.push(h('li.sub', {}, h('p.message', { role: 'alert' }, trouble.message)));
+    if (task.last !== false) rows.at(-1).classList.add('end');
+    return rows;
+  }
+
   return {
     // The task's name; a click opens or closes it.
     name(task) {
@@ -91,12 +119,25 @@ function createTaskEditor(ui, prefix, redraw) {
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); click(); } }
       }, task.title);
     },
-    count: (task) => (task.steps?.length ? h('span.count', { title: 'Subtasks done' }, `${task.steps.filter((x) => x.done).length}/${task.steps.length}`) : null),
+    // How many subtasks are done; a click folds them away or shows them again.
+    count(task) {
+      if (!task.steps?.length) return null;
+      const done = task.steps.filter((x) => x.done).length;
+      const shown = !isFolded(task);
+      return h('button.count', {
+        type: 'button', title: shown ? 'Hide subtasks' : 'Show subtasks', 'aria-expanded': String(shown), disabled: task.ticked || open?.id === task.id,
+        'aria-label': `Subtasks, ${done} of ${task.steps.length} done`, 'data-key': `${prefix}-count-${task.id}`, onclick: () => api.fold(foldKey(task))
+      }, `${done}/${task.steps.length}`, svg('svg', { viewBox: '0 0 12 12', 'aria-hidden': 'true' }, svg('path', { d: 'M2.5 4.5L6 8l3.5-3.5' })));
+    },
     // Puts the open task's details under its row.
     rows(tasks, row) {
       if (open && !tasks.some((t) => t.id === open.id && !t.ticked)) open = null; // done or gone
       return tasks.flatMap((t) => {
-        if (open?.id !== t.id) return [row(t)];
+        if (open?.id !== t.id) {
+          const [el, steps] = [row(t), under(t)];
+          el.classList.toggle('with-steps', steps.length > 0);
+          return [el, ...steps];
+        }
         open.update(t);
         return [row(t), open.el];
       });

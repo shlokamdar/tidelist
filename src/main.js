@@ -312,9 +312,18 @@ function push() {
   });
 }
 
+// Tasks whose subtasks were folded away (or, in This week, unfolded).
+const flipped = () => (Array.isArray(settings.flipped) ? settings.flipped : []);
+function fold(key) {
+  if (typeof key !== 'string' || !/^(today|deadline|week)-.{1,100}$/s.test(key)) return;
+  const old = flipped();
+  save({ flipped: old.includes(key) ? old.filter((k) => k !== key) : [...old, key].slice(-300) });
+  push();
+}
+
 function tasksView() {
   const { range, show, coral } = optionsOf('deadlines');
-  return tasks.view({ keepFinished: optionsOf('today').finished === 'midnight', range, show, coral });
+  return { ...tasks.view({ keepFinished: optionsOf('today').finished === 'midnight', range, show, coral }), flipped: flipped() };
 }
 
 // A message by the tray icon, since the cards are often covered.
@@ -393,6 +402,7 @@ function registerIpc() {
   on('ready', () => { push(); pushMedia(); });
   on('press', (command) => media.press(command));
   on('timer', (command) => { if (running.has('timer')) timer.press(command); });
+  on('fold', fold);
   on('refresh', refresh);
   on('menu', () => tray?.popUpContextMenu());
   on('open-list', openList);

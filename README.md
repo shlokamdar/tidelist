@@ -38,7 +38,7 @@ To change anything later, right-click the tray icon (near the clock, maybe behin
 | **Clock and date** | The time, 12-hour or 24-hour, and the date. |
 | **Focus timer** | 15, 25 or 50 minutes of work, then a break. Windows shows a message when the time is up. |
 
-**To edit a task,** click its name. You can change the name, the date and whether it is a deadline, and add, tick or remove subtasks. The card then shows how many are done, such as 1/3.
+**To edit a task,** click its name. You can change the name, the date and whether it is a deadline, and add, tick or remove subtasks. Subtasks show under their task, where you can tick them. Click the count, such as 1/3, to fold them away or show them again.
 
 Under **Cards** you can reorder, rename, recolour or shrink each one, and change its options. Drag the widget by any card's title or empty edge.
 

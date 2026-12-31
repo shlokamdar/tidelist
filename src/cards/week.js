@@ -8,7 +8,7 @@
     create(ui) {
       const { h } = ui;
       const list = h('ul.list#week-list', { 'aria-label': 'Tasks this week' });
-      const editor = createTaskEditor(ui, 'week', () => show());
+      const editor = createTaskEditor(ui, 'week', () => show(), { folded: true }); // Today and Deadlines show subtasks already
       let last = null;
 
       function row(task) {

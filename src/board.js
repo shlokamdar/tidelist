@@ -34,6 +34,7 @@ function createBoard(root, { api, onSize = () => {} }) {
   const ui = {
     h, svg, api,
     today: () => view.data.today,
+    flipped: () => view.data.tasks?.flipped || [],
     layout() { if (!queued) { queued = true; queueMicrotask(() => { queued = false; layout(); }); } },
     messageRow: (text) => h('li.row.quiet', {}, h('span.name', {}, text)),
     loadingRow(width) { const bar = h('div.bar'); bar.style.width = `${width}px`; return h('li.row', {}, bar); },
@@ -108,6 +109,16 @@ function createBoard(root, { api, onSize = () => {} }) {
     return at(low);
   }
 
+  // The height of the first `count` rows, with whatever belongs under them.
+  function heightOf(list, count) {
+    let sum = 0;
+    for (const row of list.children) {
+      if (!row.matches('.sub, .editor') && count-- === 0) break;
+      sum += row.offsetHeight;
+    }
+    return sum;
+  }
+
   // Never cuts a row in half, so a shortened list still looks tidy.
   function wholeRows(c, height) {
     if (!c.rows || height >= c.want || c.editor) return height;
@@ -155,7 +166,7 @@ function createBoard(root, { api, onSize = () => {} }) {
       c.top = list.scrollTop;
       list.style.maxHeight = 'none';
       const natural = list.offsetHeight;
-      const limit = c.rows ? [...list.children].slice(0, c.rows(c.settings.options)).reduce((sum, r) => sum + r.offsetHeight, 0) : natural;
+      const limit = c.rows ? heightOf(list, c.rows(c.settings.options)) : natural;
       c.natural = natural;
       c.editor = list.querySelector('.editor')?.offsetHeight || 0;
       c.want = Math.min(natural, limit);

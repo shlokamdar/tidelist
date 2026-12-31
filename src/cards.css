@@ -106,7 +106,26 @@
 
 .card .opens { cursor: pointer; }
 .card .opens:hover { color: var(--accent); }
-.count { font-size: 13px; color: var(--muted); }
+
+.card .count { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; position: relative; }
+.card .count::before { content: ""; position: absolute; inset: -8px; } /* easier to hit */
+.card .count:disabled { opacity: 1; }
+.card .count:hover:enabled { color: var(--accent); }
+.count svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.count[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.count:disabled svg { display: none; }
+.row.with-steps, #week-list .row.with-steps { border-bottom-color: transparent; }
+.sub { display: flex; align-items: flex-start; gap: 12px; padding: 3px 0 7px 31px; font-size: 15px; }
+.sub.end { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+:is(#deadline-list, #week-list) .sub.end:last-child { border-bottom-color: transparent; }
+#deadline-list .sub { padding-left: 2px; }
+#week-list .sub { padding-left: 64px; }
+.compact .sub { padding-bottom: 5px; }
+.compact .sub.end { padding-bottom: 10px; }
+.card .sub .box { width: 17px; height: 17px; margin-top: 2px; }
+.card .sub .box::before { inset: -5px -8px; }
+.sub-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sub.ticked .sub-name { color: var(--muted); text-decoration: line-through; }
 .editor { padding: 4px 0 16px; border-bottom: 1px solid var(--line); }
 .steps { list-style: none; margin: 0; padding: 0 0 0 31px; }
 #deadline-list .steps, #deadline-list .editor .add { padding-left: 0; }

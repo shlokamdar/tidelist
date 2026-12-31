@@ -956,6 +956,27 @@ test('laptop: edit a task, and add, tick and remove subtasks', async () => {
   await until(async () => (await s.page.locator('#today-list .count').count()) === 1, 'after restart');
 });
 
+test('subtasks show under the task, can be ticked there, and fold away for good', async () => {
+  const subs = () => s.page.locator('#today-list .sub-name').allTextContents();
+  assert.deepEqual(await subs(), ['Charger', '<b>Passport</b>', 'Hat', 'Sunscreen']);
+  assert.equal(await s.page.locator('#today-list .sub b').count(), 0);
+  await s.page.locator('#today-list .sub .box').nth(2).click();
+  await until(async () => (await s.page.textContent('#today-list .count')) === '2/4', 'ticked');
+  await until(() => laptopTasks()[0].steps[2].done, 'saved');
+  await shot(s.page, '62-subtasks');
+  await s.page.locator('#today-list .sub .box').nth(2).click();
+  await until(async () => (await s.page.textContent('#today-list .count')) === '1/4', 'back');
+  await s.page.click('#today-list .count');
+  await until(async () => (await subs()).length === 0, 'folded');
+  await sleep(300);
+  await s.app.close();
+  s = await launch();
+  await until(async () => (await s.page.locator('#today-list .count').count()) === 1, 'after restart');
+  assert.deepEqual(await subs(), []);
+  await s.page.click('#today-list .count');
+  await until(async () => (await subs()).length === 4, 'unfolded');
+});
+
 test('laptop: a new date and Deadline move the task to the other card', async () => {
   await openTask('Pack for the beach');
   await s.page.fill('#today-list .edit-date', day(3));
@@ -992,6 +1013,22 @@ test('Notion: subtasks are the checklist on the task page; edits send only what 
   const sent = mock.log.find((l) => l.method === 'PATCH');
   assert.deepEqual(Object.keys(sent.body.properties), ['Task']);
   await until(async () => (await names(s.page)).includes('Sample: answer emails'), 'renamed on the card');
+});
+
+test('Notion: a subtask ticked on the card is saved, and a failure is explained and taken back', async () => {
+  const box = s.page.locator('#today-list .sub .box').first();
+  await until(async () => (await box.count()) === 1, 'shown');
+  const before = mock.steps.a[0].to_do.checked;
+  mock.failWrites = 400;
+  await box.click();
+  await until(async () => /Not saved/.test(await s.page.locator('#today-list').textContent()), 'message');
+  assert.equal(await box.getAttribute('aria-checked'), String(before));
+  mock.failWrites = null;
+  await box.click();
+  await until(() => mock.steps.a[0].to_do.checked === !before, 'saved in Notion');
+  assert.ok(!/Not saved/.test(await s.page.locator('#today-list').textContent()));
+  await box.click();
+  await until(() => mock.steps.a[0].to_do.checked === before, 'and back');
 });
 
 test('Notion: a failed save keeps what was typed and puts a tick back', async () => {

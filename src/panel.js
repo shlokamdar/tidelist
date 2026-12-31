@@ -225,7 +225,7 @@ function drawPreview() {
       playing: { song: { title: 'A song', artist: 'An artist', playing: true, prev: true, toggle: true, next: true, art: null, artId: 0 } },
       tasks: {
         loaded: true, refreshing: false, problem: null, notice: null, week,
-        today: [row('a', 'Reply to emails'), row('b', 'Buy a notebook', { overdue: true }), row('c', 'Finish the draft'), ...(kept ? [row('d', 'Water the plants', { ticked: true })] : [])],
+        today: [row('a', 'Reply to emails'), row('b', 'Buy a notebook', { overdue: true }), row('c', 'Finish the draft', { steps: [{ id: '1', title: 'Check the sources', done: true }, { id: '2', title: 'Write the ending', done: false }] }), ...(kept ? [row('d', 'Water the plants', { ticked: true })] : [])],
         deadlines: [deadline('e', 'Assignment', 2, '2 days'), deadline('f', 'Application', 6, '6 days')]
       }
     }
