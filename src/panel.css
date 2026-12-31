@@ -54,13 +54,13 @@ legend, .field > span, .slider > span { font-size: 14px; color: var(--muted); pa
 .slider input { grid-row: 2; grid-column: 1 / -1; width: 100%; }
 .slider output { grid-row: 1; grid-column: 2; font-size: 14px; }
 
-.segmented > div:not(.swatches) { display: inline-flex; flex-wrap: wrap; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.segmented > div > label:not(.swatch) { position: relative; }
-.segmented > div > label:not(.swatch) input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.segmented > div > label:not(.swatch) span { display: block; padding: 5px 14px; font-size: 14px; }
-.segmented label:not(.swatch):hover span { color: var(--accent); }
-.segmented label:not(.swatch) :checked + span { background: var(--accent); color: var(--card); font-weight: 600; }
-.segmented label:not(.swatch) :focus-visible + span { outline: 2px solid var(--text); outline-offset: -3px; border-radius: 10px; }
+.segmented > div:not(.colours) { display: inline-flex; flex-wrap: wrap; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.segmented > div:not(.colours) > label { position: relative; }
+.segmented > div:not(.colours) > label input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.segmented > div:not(.colours) > label span { display: block; padding: 5px 14px; font-size: 14px; }
+.segmented > div:not(.colours) > label:hover span { color: var(--accent); }
+.segmented > div:not(.colours) > label :checked + span { background: var(--accent); color: var(--card); font-weight: 600; }
+.segmented > div:not(.colours) > label :focus-visible + span { outline: 2px solid var(--text); outline-offset: -3px; border-radius: 10px; }
 
 .swatches { display: grid; grid-template-columns: repeat(4, 58px); gap: 12px 10px; }
 .options .swatches { grid-template-columns: repeat(8, 58px); margin-top: 8px; }

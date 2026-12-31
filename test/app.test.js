@@ -772,6 +772,14 @@ test('cards: turn on, reorder by keys and by drag, rename, own colour, compact, 
   await p.fill('[data-card="today"] input[type="text"]', 'My <i>day</i>');
   await until(async () => (await s.page.textContent('#today-title')) === 'My <i>day</i>', 'renamed');
   await pick(p, 'today-colour', '#F5DEE3');
+  await until(async () => (await css('today', '--card')) === '#f5dee3', 'swatch');
+  const hex = p.locator('[data-card="today"] .hex');
+  await hex.click(); // it can really be reached, not only filled in
+  assert.equal(await hex.evaluate((e) => getComputedStyle(e).opacity), '1');
+  await hex.fill('#102030');
+  await until(async () => (await css('today', '--card')) === '#102030', 'own hex');
+  await p.locator('[data-card="today"] .options').screenshot({ path: path.join(out, '41-options.png') });
+  await hex.fill('#F5DEE3');
   await pick(p, 'today-size', 'true');
   await until(async () => (await css('today', '--card')) === '#f5dee3', 'own colour');
   assert.equal(await css('deadlines', '--card'), '#182534');
