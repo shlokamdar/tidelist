@@ -199,3 +199,91 @@ test('now playing: a helper that cannot start does not stop the app', () => {
   assert.deepEqual(media.view(), { song: null });
   media.stop();
 });
+
+// A small copy of how Windows stacks windows: the first in the list is in front.
+function fakeWindows(iconsIn) {
+  const w = new Map(); // handle -> { cls, top, min }
+  let stack = [];
+  let front = 0;
+  let icons = iconsIn;
+  let puts = 0;
+  const add = (h, cls, top = false) => { w.set(h, { cls, top, min: false }); };
+  const place = (h, after) => {
+    stack = stack.filter((x) => x !== h);
+    const me = w.get(h);
+    const firstNormal = () => { const i = stack.findIndex((x) => !w.get(x).top); return i < 0 ? stack.length : i; };
+    if (after === 1) { me.top = false; stack.push(h); if (w.get(stack.at(-2))?.cls === 'Progman' && h !== 20) stack.splice(-2, 2, h, stack.at(-2)); }
+    else if (after === -1) { me.top = true; stack.unshift(h); }
+    else { me.top = w.get(after).top; stack.splice(stack.indexOf(after) + 1, 0, h); }
+    if (after === 0) stack.splice(firstNormal(), 0, h);
+  };
+  add(10, 'Shell_TrayWnd', true); add(20, 'Progman'); add(21, 'WorkerW'); add(30, 'Chrome_WidgetWin_1'); add(40, 'Notepad'); add(41, 'CabinetWClass');
+  stack = [10, 40, 41, 30, 21, 20];
+  front = 40;
+  const raise = (h) => { stack = stack.filter((x) => x !== h); const i = stack.findIndex((x) => !w.get(x).top); stack.splice(i < 0 ? stack.length : i, 0, h); };
+  return {
+    api: {
+      find(after, cls, parent = 0) {
+        if (parent) return cls === 'SHELLDLL_DefView' && parent === icons ? 99 : 0;
+        return stack.slice(after ? stack.indexOf(after) + 1 : 0).find((h) => w.get(h).cls === cls) || 0;
+      },
+      behind: (h) => stack[stack.indexOf(h) + 1] || 0,
+      inFront: (h) => stack[stack.indexOf(h) - 1] || 0,
+      foreground: () => front, className: (h) => w.get(h).cls, topmost: (h) => w.get(h).top,
+      minimised: (h) => w.get(h).min, visible: () => true, restore: (h) => { w.get(h).min = false; },
+      put(h, after) { puts++; place(h, after); },
+      createMarker() { add(50, 'Static'); stack.unshift(50); return 50; }
+    },
+    showDesktop(host) { icons = host; raise(host); front = host; },
+    openApp(h, host) { icons = host; if (host === 20) { stack = stack.filter((x) => x !== 20); stack.push(20); } else { stack = stack.filter((x) => x !== 21); stack.splice(-1, 0, 21); } raise(h); front = h; },
+    click(h) { front = h; },
+    inFrontOf: (a, b) => stack.indexOf(a) < stack.indexOf(b),
+    puts: () => puts
+  };
+}
+
+for (const [name, resting, lifted] of [['newer Windows 11', 20, 20], ['Windows 10 and older 11', 20, 21]]) {
+  test(`Win+D keeps the cards in view: ${name}`, () => {
+    const { createKeeper } = require('../src/desktop');
+    const f = fakeWindows(resting);
+    const keeper = createKeeper(f.api, () => 30);
+    keeper.settle();
+    for (const app of [40, 41]) assert.ok(f.inFrontOf(app, 30), 'behind apps at first');
+    for (let round = 0; round < 3; round++) {
+      f.showDesktop(lifted);
+      assert.ok(f.inFrontOf(lifted, 30), 'Windows covers the cards');
+      keeper.look();
+      assert.ok(f.inFrontOf(30, lifted), 'the cards are in front of the desktop again');
+      assert.ok(f.inFrontOf(10, 30), 'and behind the taskbar');
+      f.click(30); // ticking a task while the desktop shows
+      keeper.settle();
+      f.click(lifted);
+      keeper.settle();
+      const before = f.puts();
+      for (let i = 0; i < 20; i++) keeper.look();
+      assert.equal(f.puts(), before, 'no flicker');
+      assert.ok(f.inFrontOf(30, lifted));
+      f.openApp(40, resting);
+      keeper.look();
+      assert.ok(f.inFrontOf(40, 30) && f.inFrontOf(41, 30), 'behind apps again');
+      const after = f.puts();
+      for (let i = 0; i < 20; i++) keeper.look();
+      assert.equal(f.puts(), after, 'settled');
+    }
+  });
+}
+
+test('the cards never cover an app, even if Windows leaves the desktop lifted', () => {
+  const { createKeeper } = require('../src/desktop');
+  const f = fakeWindows(20);
+  const keeper = createKeeper(f.api, () => 30);
+  f.showDesktop(20);
+  keeper.look();
+  f.click(41);
+  for (let i = 0; i < 5; i++) { keeper.look(); assert.ok(f.inFrontOf(41, 30)); }
+});
+
+test('the Windows calls are declared in a way the library accepts', () => {
+  const koffi = require('koffi');
+  for (const p of Object.values(require('../src/desktop').PROTOTYPES)) assert.ok(koffi.proto(p));
+});

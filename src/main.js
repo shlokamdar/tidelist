@@ -98,6 +98,7 @@ async function start() {
   createTray();
   runServices();
   if (settings.setupDone) createWindow(); else openPanel();
+  desktop.keep(() => win);
 
   powerMonitor.on('resume', () => { onWake(); push(); });
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, () => { place(); push(); });
@@ -226,9 +227,9 @@ function createWindow() {
   lockPage(win);
   win.webContents.on('render-process-gone', () => { if (!quitting) setTimeout(() => win?.reload(), 1000); });
 
-  win.on('focus', () => { if (!raised) desktop.sendToBottom(win); });
-  win.on('blur', () => { raised = false; desktop.sendToBottom(win); });
-  win.on('minimize', () => { win.restore(); desktop.sendToBottom(win); });
+  win.on('focus', () => { if (!raised) desktop.settle(); });
+  win.on('blur', () => { raised = false; desktop.settle(); });
+  win.on('minimize', () => { win.restore(); desktop.settle(); });
   win.on('query-session-end', () => { quitting = true; });
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   win.on('closed', () => {
@@ -241,9 +242,8 @@ function createWindow() {
   win.on('move', () => { clearTimeout(moveTimer); moveTimer = setTimeout(rememberPosition, 400); });
 
   win.once('ready-to-show', () => {
-    desktop.attachToDesktop(win);
     if (!empty) win.showInactive();
-    desktop.sendToBottom(win);
+    desktop.settle();
   });
   win.loadURL(PAGE);
 }
@@ -289,7 +289,7 @@ function resize(width, height) {
   if (empty) { win?.hide(); return; }
   const next = { width: Math.ceil(width), height: Math.ceil(height) };
   if (next.width !== size.width || next.height !== size.height) { size = next; place(); }
-  if (was && win) { win.showInactive(); desktop.sendToBottom(win); }
+  if (was && win) { win.showInactive(); desktop.settle(); }
 }
 
 function showWidget() {
