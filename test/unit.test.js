@@ -179,7 +179,7 @@ test('settings: anything odd in the file falls back to something safe', () => {
   assert.deepEqual(cleanLook('nonsense'), DEFAULT_LOOK);
   assert.deepEqual(cleanLook({ transparency: 400, corners: -3, colour: 'url(x)', columns: 9 }), { ...DEFAULT_LOOK, transparency: 100, corners: 0 });
   const cards = cleanCards([{ id: 'note', on: true }, { id: 'evil' }, { id: 'note' }, null, { id: 'countdown', options: { items: [{ name: 'a', date: '2027-02-30' }, ...Array(5).fill({ name: 'b', date: '2027-02-10' })] } }]);
-  assert.deepEqual(cards.map((c) => c.id), ['note', 'countdown', 'today', 'deadlines', 'moon', 'playing']);
+  assert.deepEqual(cards.map((c) => c.id), ['note', 'countdown', 'today', 'deadlines', 'moon', 'playing', 'week', 'clock', 'timer']);
   assert.equal(cards[1].options.items.length, 3);
 });
 
@@ -371,4 +371,57 @@ test('the cards go back even if Windows names the taskbar as in use when the app
   f.click(10);
   keeper.look();
   assert.ok(f.inFrontOf(40, 30) && f.inFrontOf(30, 20));
+});
+
+test('This week lists today and the next seven days, across a new year and without shifting', () => {
+  const { week } = buildLists({ open: [
+    { id: 'a', title: 'Late', due: '2026-12-30', type: 'To-do' },
+    { id: 'b', title: 'Now', due: '2026-12-31', type: 'To-do' },
+    { id: 'c', title: 'Next', due: '2027-01-01', type: 'Deadline' },
+    { id: 'd', title: 'Last', due: '2027-01-07', type: 'To-do' },
+    { id: 'e', title: 'Too far', due: '2027-01-08', type: 'To-do' },
+    { id: 'f', title: 'No date', due: null, type: 'To-do' }
+  ] }, '2026-12-31');
+  assert.deepEqual(week.map((d) => d.label), ['Thu 31', 'Fri 1', 'Sat 2', 'Sun 3', 'Mon 4', 'Tue 5', 'Wed 6', 'Thu 7']);
+  assert.deepEqual(week.map((d) => d.tasks.map((t) => t.id).join()), ['b', 'c', '', '', '', '', '', 'd']);
+});
+
+test('the clock in both formats', () => {
+  const { clockText } = require('../src/cards/clock');
+  const at = (h, m) => new Date(2026, 11, 31, h, m);
+  assert.deepEqual(clockText(at(0, 5), '12'), { time: '12:05', half: 'am', date: 'Thursday, 31 December' });
+  assert.equal(clockText(at(12, 0), '12').half, 'pm');
+  assert.equal(clockText(at(0, 5), '24').time, '00:05');
+  assert.equal(clockText(at(17, 8), '24').time, '17:08');
+});
+
+test('focus timer: start, pause, go on, break by itself, then ready again', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { createTimer } = require('../src/timer');
+  const ended = [];
+  const lengths = { work: 25, rest: 5 };
+  const timer = createTimer({ lengths: () => lengths, onChange: () => {}, onEnd: (phase) => ended.push(phase) });
+  const minutes = (n) => t.mock.timers.tick(n * 60000);
+  assert.equal(timer.view().started, false);
+  timer.press('toggle');
+  minutes(10);
+  timer.press('toggle');
+  assert.equal(timer.view().left, 15 * 60000);
+  minutes(60); // paused: nothing happens
+  assert.deepEqual(ended, []);
+  timer.press('toggle');
+  minutes(15);
+  assert.deepEqual(ended, ['work']);
+  assert.ok(timer.view().running && timer.view().phase === 'rest');
+  minutes(5);
+  assert.deepEqual(ended, ['work', 'rest']);
+  assert.equal(timer.view().started, false);
+  lengths.work = 50;
+  assert.equal(timer.view().left, 50 * 60000);
+  timer.press('toggle');
+  timer.stop(); // the card was turned off
+  minutes(60);
+  assert.equal(ended.length, 2);
+  timer.press('nonsense');
+  assert.equal(timer.view().running, false);
 });

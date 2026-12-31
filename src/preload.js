@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('widget', {
   onState: (fn) => { ipcRenderer.on('state', (_e, state) => fn(state)); },
   onMedia: (fn) => { ipcRenderer.on('media', (_e, media) => fn(media)); },
   press: (command) => ipcRenderer.send('press', command),
+  timer: (command) => ipcRenderer.send('timer', command),
   ready: () => ipcRenderer.send('ready'),
   size: (width, height) => ipcRenderer.send('size', width, height),
   saveNote: (text) => ipcRenderer.send('save-note', text),

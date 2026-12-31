@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isRealDay } = require('./dates');
 
-const ORDER = ['today', 'deadlines', 'moon', 'playing', 'countdown', 'note'];
+const ORDER = ['today', 'deadlines', 'moon', 'playing', 'countdown', 'note', 'week', 'clock', 'timer'];
 const folder = path.join(__dirname, 'cards');
 const CARDS = new Map(fs.readdirSync(folder).filter((f) => f.endsWith('.js')).map((f) => require(path.join(folder, f))).map((c) => [c.id, c]));
 const IDS = [...ORDER, ...[...CARDS.keys()].filter((id) => !ORDER.includes(id))];
@@ -22,7 +22,7 @@ function cleanLook(raw) {
     transparency: number(raw?.transparency, 0, 100, d.transparency),
     corners: number(raw?.corners, 0, 28, d.corners),
     text: oneOf(raw?.text, ['small', 'medium', 'large'], d.text),
-    columns: oneOf(raw?.columns, [1, 2], d.columns),
+    columns: oneOf(raw?.columns, [1, 2, 3, 4], d.columns),
     side: oneOf(raw?.side, ['left', 'right'], d.side),
     textColour: oneOf(raw?.textColour, ['auto', 'light', 'dark'], d.textColour)
   };

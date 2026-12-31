@@ -72,14 +72,14 @@
 .banner .link { margin-left: 6px; }
 
 .media { display: flex; align-items: center; gap: 16px; padding-top: 22px; }
-:is(#moon, #playing) .body { padding-bottom: 22px; }
+:is(#moon, #playing, #timer) .body { padding-bottom: 22px; }
 .untitled .media { padding-top: 12px; }
 .compact .media { padding-top: 14px; }
 .compact.untitled .media { padding-top: 4px; }
-:is(#moon, #playing).compact .body { padding-bottom: 14px; }
+:is(#moon, #playing, #timer).compact .body { padding-bottom: 14px; }
 .art { width: 72px; height: 72px; flex: none; }
 .art canvas, .art svg { display: block; width: 72px; height: 72px; border-radius: 12px; }
-:is(#moon, #playing) svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:is(#moon, #playing, #timer) svg { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #no-art { border: 1px solid var(--line); }
 .details { flex: 1; min-width: 0; }
 .line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -89,7 +89,7 @@
 .controls button:hover:enabled { background: var(--line); }
 .controls svg { display: block; width: 22px; height: 22px; margin: 5px; }
 .controls button:disabled { opacity: .3; }
-#moon .dark { stroke-opacity: .35; stroke-width: 1; }
+:is(#moon, #timer) .dark { stroke-opacity: .35; stroke-width: 1; }
 #moon .craters { stroke-opacity: .55; stroke-width: 1; }
 .compact .art, .compact .art :is(canvas, svg) { width: 54px; height: 54px; }
 .compact .controls { margin-top: 0; }
@@ -124,5 +124,27 @@
 .edit-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .edit-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 .editor > .message { margin-top: 10px; }
+
+#week-list .row { min-height: 38px; padding: 7px 0; border-bottom-color: transparent; }
+#week-list .row.end:not(:last-child) { border-bottom-color: var(--line); }
+.compact #week-list .row { min-height: 34px; padding: 5px 0; }
+.day { width: 52px; flex: none; color: var(--muted); }
+.free .name { color: var(--muted); opacity: .7; }
+#week-list .when { font-size: 13px; }
+#week-list .steps, #week-list .editor .add { padding-left: 0; }
+
+#clock .body { padding-bottom: 20px; }
+.clock { padding-top: 14px; }
+.untitled .clock { padding-top: 4px; }
+#clock-time { font-size: 60px; line-height: 66px; font-weight: 300; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+#clock-half { margin-left: 8px; font-size: 18px; color: var(--muted); }
+#clock-date { color: var(--muted); }
+.compact #clock-time { font-size: 42px; line-height: 46px; }
+#clock.compact .body { padding-bottom: 14px; }
+
+#timer-time { font-size: 30px; line-height: 36px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.compact #timer-time { font-size: 24px; line-height: 28px; }
+#timer-ring { stroke-width: 2.5; }
+#timer .controls { margin: 0 -6px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { .bar { animation: none; } }

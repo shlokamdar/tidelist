@@ -1,5 +1,5 @@
-// Turns the saved task list into what the Today and Deadlines cards show.
-const { dayOf, daysBetween, dueLabel, dateLabel } = require('./dates');
+// Turns the saved task list into what the Today, Deadlines and This week cards show.
+const { dayOf, daysBetween, dueLabel, dateLabel, addDays, weekdayLabel } = require('./dates');
 
 function buildLists({ open, ticked = [], finished = [] }, today, options = {}) {
   const { keepFinished = false, range = 'all', show = 'left', coral = 0 } = options;
@@ -25,7 +25,16 @@ function buildLists({ open, ticked = [], finished = [] }, today, options = {}) {
         label: show === 'date' && t.day ? dateLabel(t.day, today) : dueLabel(t.day, today),
         coral: t.days !== null && (t.days < 0 || (coral > 0 && t.days <= coral)),
         soon: t.days !== null && t.days >= 0 && t.days <= 2
-      }))
+      })),
+
+    // Today and the seven days after it, each with what is due.
+    week: Array.from({ length: 8 }, (_, n) => {
+      const day = addDays(today, n);
+      return {
+        day, label: weekdayLabel(day),
+        tasks: active.filter((t) => t.day === day).sort(byDay).map((t) => ({ id: t.id, title: t.title, ...marks(t) }))
+      };
+    })
   };
 }
 

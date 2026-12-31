@@ -162,11 +162,11 @@ function createBoard(root, { api, onSize = () => {} }) {
       c.fixed = c.el.offsetHeight - natural;
     }
 
-    // Try the chosen layout first, then tighter ones, then a second column.
-    const roomForTwo = maxWidth >= 2 * width + SIDE_GAP && cards.length > 1;
-    const chosen = view.look.columns === 2 && roomForTwo ? 2 : 1;
-    const tries = [[chosen, 50, 3], [chosen, 24, 2]];
-    if (roomForTwo) tries.push([2, 24, 2], [2, 12, 1]);
+    // Try the chosen layout first, then tighter ones, then more columns.
+    const most = Math.max(1, Math.min(cards.length, Math.floor((maxWidth + SIDE_GAP + 0.5) / (width + SIDE_GAP))));
+    const chosen = Math.min(view.look.columns, most);
+    const tries = [[chosen, chosen > 1 ? SIDE_GAP : 50, 3], [chosen, 24, 2]];
+    for (let n = Math.max(2, chosen); n <= most; n++) tries.push([n, 24, 2], [n, 12, 1]);
     tries.push([chosen, 12, 1]);
     let plan = null;
     for (const [columns, gap, rows] of tries) {

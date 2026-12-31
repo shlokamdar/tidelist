@@ -755,6 +755,47 @@ test('cards: turn on, reorder by keys and by drag, rename, own colour, compact, 
   await fits();
 });
 
+test('this week, clock and focus timer; three and four columns', async () => {
+  const p = s.panel;
+  for (const id of ['week', 'clock', 'timer']) {
+    await p.click(`[data-card="${id}"] .card-row input`);
+    await until(() => visible(id), id);
+  }
+  assert.equal(await s.page.locator('#week-list .day:not(:empty)').count(), 7);
+  assert.match(await s.page.textContent('#clock-time'), /^\d{1,2}:\d\d$/);
+  assert.equal(await s.page.textContent('#timer-time'), '25:00');
+  await s.page.click('#timer-toggle');
+  await until(async () => /^24:5\d$/.test(await s.page.textContent('#timer-time')), 'counting down');
+  await s.page.click('#timer-toggle');
+  assert.equal(await s.page.textContent('#timer-phase'), 'Focus, paused');
+  await s.page.click('#timer-reset');
+  await until(async () => (await s.page.textContent('#timer-time')) === '25:00', 'reset');
+  await p.click('#tab-look');
+  for (const [n, width] of [['3', 1164], ['4', 1560]]) {
+    await pick(p, 'columns', n);
+    await until(async () => (await cardsWindow()).width === width, `${n} columns`);
+    await fits();
+  }
+  await shot(p, '45-four-columns');
+  await shot(s.page, '46-four-columns-cards');
+  await pick(p, 'columns', '1');
+  await fits();
+  await p.click('#tab-cards');
+  for (const id of ['week', 'clock', 'timer']) await p.click(`[data-card="${id}"] .card-row input`);
+  await until(async () => !(await visible('week')), 'off again');
+});
+
+test('a task in This week opens for editing', async () => {
+  await s.page.evaluate((d) => window.widget.addDeadline('Sample essay', d), day(3));
+  await s.panel.click('[data-card="week"] .card-row input');
+  const name = s.page.locator('#week-list .name', { hasText: 'Sample essay' });
+  await name.click();
+  await s.page.fill('#week-list .edit-title', 'Sample essay, final');
+  await s.page.press('#week-list .edit-title', 'Enter');
+  await until(async () => (await names(s.page, 'week-list')).includes('Sample essay, final'), 'renamed');
+  await s.panel.click('[data-card="week"] .card-row input');
+});
+
 test('countdown is set up in the settings window', async () => {
   const p = s.panel;
   await p.click('[data-card="countdown"] .card-row input');
@@ -833,7 +874,7 @@ test('first launch: three steps with a live preview, then the widget appears', a
   assert.ok(/do not sync/.test(await p.textContent('#content')));
   await p.click('#continue');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#card-list li')].map((l) => [l.dataset.card, l.querySelector('input').checked])),
-    [['today', true], ['deadlines', true], ['moon', true], ['playing', false], ['countdown', false], ['note', false]]);
+    [['today', true], ['deadlines', true], ['moon', true], ['playing', false], ['countdown', false], ['note', false], ['week', false], ['clock', false], ['timer', false]]);
   await p.click('[data-card="countdown"] input');
   await p.click('[data-card="moon"] input');
   await shot(p, '50-step-cards');

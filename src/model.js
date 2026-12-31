@@ -273,7 +273,7 @@ function createModel({ client, cache, saveCache, onChange }) {
         const t = byId.get(r.id) || finished.get(r.id);
         return { ...r, day: dayOf(t?.due), deadline: t?.type === 'Deadline', steps: steps.get(r.id)?.list || null };
       };
-      return { today: lists.today.map(full), deadlines: lists.deadlines.map(full), loaded: tasks !== null, refreshing: !!refreshing, problem, savedAt };
+      return { today: lists.today.map(full), deadlines: lists.deadlines.map(full), week: lists.week.map((d) => ({ ...d, tasks: d.tasks.map(full) })), loaded: tasks !== null, refreshing: !!refreshing, problem, savedAt };
     },
 
     dispose() { disposed = true; for (const id of [...ticked.keys()]) dropTick(id); }

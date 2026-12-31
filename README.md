@@ -1,6 +1,6 @@
 # Tidelist
 
-Small cards that sit on your Windows desktop, behind your other windows: tasks, deadlines, the moon, the song that is playing, countdowns and a quick note. Pick the ones you want.
+Small cards that sit on your Windows desktop, behind your other windows: tasks, deadlines, the moon, the song that is playing, countdowns, your week, a clock, a focus timer and a quick note. Pick the ones you want.
 
 Free, with no account, tracking or ads.
 
@@ -34,6 +34,9 @@ To change anything later, right-click the tray icon (near the clock, maybe behin
 | **Now playing** | The song playing in Windows, with previous, play/pause and next. |
 | **Countdown** | Days left to up to 3 dates. |
 | **Quick note** | A small note that saves as you type. |
+| **This week** | The next seven days, with what is due on each. Click a task to edit it. |
+| **Clock and date** | The time, 12-hour or 24-hour, and the date. |
+| **Focus timer** | 15, 25 or 50 minutes of work, then a break. Windows shows a message when the time is up. |
 
 **To edit a task,** click its name. You can change the name, the date and whether it is a deadline, and add, tick or remove subtasks. The card then shows how many are done, such as 1/3.
 

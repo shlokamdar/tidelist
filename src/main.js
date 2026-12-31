@@ -9,6 +9,7 @@ const { writeSafe } = require('./files');
 const { createMedia } = require('./media');
 const { createStore } = require('./store');
 const { createNote } = require('./note');
+const { createTimer } = require('./timer');
 const { moonAt } = require('./moon');
 const { CARDS, DEFAULT_LOOK, cleanLook, cleanCards } = require('./settings');
 const { localDay } = require('./dates');
@@ -35,6 +36,7 @@ let dayTimer = null;
 let saveTimer = null;
 let testingKey = false;  // Notion may be contacted while a new key is tried
 let media = null;
+let timer = null;        // the focus timer
 let raised = false;      // brought to the front on request, until it loses focus
 let quitting = false;
 let size = { width: WIDTH, height: 300 };
@@ -86,12 +88,14 @@ async function start() {
   const helperDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, '../helper/target/x86_64-pc-windows-gnu/release');
   media = createMedia({ helper: path.join(helperDir, 'media-helper.exe'), onChange: pushMedia });
   note = createNote({ store, clearNightly: () => optionsOf('note').nightly, onChange: push });
+  timer = createTimer({ lengths: () => optionsOf('timer'), onChange: push, onEnd: timeIsUp });
   let moonTimer;
   services = {
     tasks,
     moon: { start() { moonTimer = setInterval(push, 10 * 60 * 1000); }, stop() { clearInterval(moonTimer); } },
     playing: media,
-    note
+    note,
+    timer
   };
 
   registerIpc();
@@ -208,7 +212,7 @@ function pushPanel() {
   panel?.webContents.send('panel-state', {
     setupDone: settings.setupDone, storage: settings.storage, connected: connected(), listUrl: settings.listUrl || '',
     backups: settings.storage === 'laptop' ? local.backups() : [], autoStart: settings.autoStart !== false,
-    look: settings.look, defaultLook: DEFAULT_LOOK, cards: settings.cards, moon: moonAt(), today: localDay()
+    look: settings.look, defaultLook: DEFAULT_LOOK, cards: settings.cards, moon: moonAt(), today: localDay(), room: room()
   });
 }
 
@@ -304,13 +308,21 @@ function push() {
   if (!win) return;
   win.webContents.send('state', {
     ...room(), look: settings.look, cards: settings.cards,
-    data: { today: localDay(), tasks: tasksView(), moon: running.has('moon') ? moonAt() : null, note: running.has('note') ? note.view() : null }
+    data: { today: localDay(), tasks: tasksView(), moon: running.has('moon') ? moonAt() : null, note: running.has('note') ? note.view() : null, timer: running.has('timer') ? timer.view() : null }
   });
 }
 
 function tasksView() {
   const { range, show, coral } = optionsOf('deadlines');
   return tasks.view({ keepFinished: optionsOf('today').finished === 'midnight', range, show, coral });
+}
+
+// A message by the tray icon, since the cards are often covered.
+function timeIsUp(phase, { work, rest }) {
+  if (process.platform !== 'win32') return;
+  tray?.displayBalloon(phase === 'work'
+    ? { title: 'Time for a break', content: `You focused for ${work} minutes. Your ${rest}-minute break has started.` }
+    : { title: 'Break over', content: 'Start the timer again when you are ready.' });
 }
 
 function pushMedia() { win?.webContents.send('media', media.view()); }
@@ -380,6 +392,7 @@ function registerIpc() {
 
   on('ready', () => { push(); pushMedia(); });
   on('press', (command) => media.press(command));
+  on('timer', (command) => { if (running.has('timer')) timer.press(command); });
   on('refresh', refresh);
   on('menu', () => tray?.popUpContextMenu());
   on('open-list', openList);

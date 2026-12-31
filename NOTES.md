@@ -17,7 +17,8 @@ The app was built on a Linux cloud machine, so these need checking on Windows. S
 4. At 100% transparency, boxes and buttons still react to clicks.
 5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session reads the song correctly; the buttons are not confirmed.
 6. Export, Import and Restore open normal Windows dialogs.
-7. Position and size are right at your display scaling, with one and two columns.
+7. Position and size are right at your display scaling, with one to four columns.
+8. Focus timer: the message by the tray icon appears when the time is up (`displayBalloon`, Windows only, so not tested yet).
 8. Then without the switch: your version 1 setup opens still connected to Notion.
 9. After a restart of the PC it opens by itself, and the list refreshes after sleep.
 

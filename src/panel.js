@@ -180,7 +180,8 @@ function lookControls() {
     slider('corners', 'Corners', 28, ' px'),
     segmented('text', 'Text size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], look.text, (v) => setLook({ text: v })),
     segmented('textColour', 'Text colour', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.textColour, (v) => setLook({ textColour: v })),
-    segmented('columns', 'Columns', [[1, 'One'], [2, 'Two']], look.columns, (v) => setLook({ columns: v })),
+    segmented('columns', 'Columns', [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four']], look.columns, (v) => setLook({ columns: v })),
+    h('p.quiet', {}, 'Tidelist uses fewer if they do not all fit, and more if the cards get too tall for your screen.'),
     segmented('side', 'Side of the screen', [['left', 'Left'], ['right', 'Right']], look.side, (v) => setLook({ side: v })),
     h('div.actions', {}, button('Reset to default', () => { setLook(state.defaultLook); render(); }, 'button', { id: 'reset-look' })));
 }
@@ -209,13 +210,21 @@ function drawPreview() {
   const kept = state.cards.find((c) => c.id === 'today').options.finished === 'midnight';
   const cards = state.cards.map((c) => (c.id === 'countdown' && !c.options.items.length
     ? { ...c, options: { items: [{ name: 'Holiday', date: '2027-08-14', yearly: true }] } } : c));
+  const due = { 1: [row('g', 'Return the books')], 2: [row('e', 'Assignment', { deadline: true })], 4: [row('h', 'Call the dentist')], 6: [row('f', 'Application', { deadline: true })] };
+  const week = Array.from({ length: 8 }, (_, n) => {
+    const d = new Date(`${state.today}T12:00`);
+    d.setDate(d.getDate() + n);
+    return { day: `day-${n}`, label: `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${d.getDate()}`, tasks: n ? due[n] || [] : [row('a', 'Reply to emails')] };
+  });
+  const minutes = state.cards.find((c) => c.id === 'timer').options.work;
   preview.render({
-    look: state.look, cards, maxWidth: 780, maxHeight: 1000,
+    look: state.look, cards, ...state.room,
     data: {
       today: state.today, moon: state.moon, note: { text: 'Books to return', version: 0 },
+      timer: { phase: 'work', running: false, started: false, left: minutes * 60000, total: minutes * 60000 },
       playing: { song: { title: 'A song', artist: 'An artist', playing: true, prev: true, toggle: true, next: true, art: null, artId: 0 } },
       tasks: {
-        loaded: true, refreshing: false, problem: null, notice: null,
+        loaded: true, refreshing: false, problem: null, notice: null, week,
         today: [row('a', 'Reply to emails'), row('b', 'Buy a notebook', { overdue: true }), row('c', 'Finish the draft'), ...(kept ? [row('d', 'Water the plants', { ticked: true })] : [])],
         deadlines: [deadline('e', 'Assignment', 2, '2 days'), deadline('f', 'Application', 6, '6 days')]
       }
