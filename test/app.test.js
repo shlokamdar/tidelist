@@ -1,4 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
+// `node test/app.test.js 1` and `... 2` run the two halves, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -18,7 +19,8 @@ async function launch(extra = {}, args = []) {
   const app = await _electron.launch({
     executablePath: require('electron'),
     args: [path.join(__dirname, 'harness-main.js'), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), ...args],
-    env: { ...process.env, TEST_DATA: data, TEST_BASE: mock.base, ...extra }
+    // Linux takes the locale from here; on Windows the app's own `lang` switch sets it.
+    env: { ...process.env, LANGUAGE: 'en_GB', TEST_DATA: data, TEST_BASE: mock.base, ...extra }
   });
   const page = await app.firstWindow();
   page.setDefaultTimeout(6000);
@@ -45,7 +47,8 @@ const sample = () => [
 ];
 
 const tests = [];
-const test = (name, fn) => tests.push([name, fn]);
+let half = 1;
+const test = (name, fn) => tests.push([name, fn, half]);
 let s;
 
 test('first run asks for the key; a wrong key is refused and not saved', async () => {
@@ -214,6 +217,10 @@ test('overdue, no date and long names', async () => {
   await shot(s.page, '08-overdue-long');
 });
 
+test('the date field uses day/month/year', async () => {
+  assert.match(await s.page.evaluate(() => new Date(2027, 0, 6).toLocaleDateString()), /^0?6\/0?1\/2027$/);
+});
+
 test('0 tasks', async () => {
   mock.tasks = [];
   await refresh(s.page);
@@ -248,6 +255,17 @@ test('a key that stops working shows Change key; setup can be cancelled', async 
 
 test('only Notion was contacted, and quitting works', async () => {
   assert.deepEqual(await s.app.evaluate(() => globalThis.t.outside), []);
+  await s.app.close();
+});
+
+half = 2;
+test('connect (second half)', async () => {
+  mock.tasks = sample();
+  s = await launch();
+  await s.page.fill('#list-link', LINK);
+  await s.page.fill('#key', GOOD_KEY);
+  await s.page.press('#key', 'Enter');
+  await s.page.waitForSelector('#today:not([hidden])');
   await s.app.close();
 });
 
@@ -303,12 +321,16 @@ for (const scale of [1.25, 1.5, 2]) {
   data = fs.mkdtempSync(path.join(out, 'data-'));
   mock = await startMock();
   let failed = 0;
-  for (const [name, fn] of tests) {
+  const only = Number(process.argv[2]);
+  const chosen = tests.filter((t) => !only || t[2] === only);
+  for (const [name, fn, part] of chosen) {
+    if (part === 2 && !only && name.startsWith('connect')) continue; // already connected
+
     try { await fn(); console.log(`PASS  ${name}`); }
     catch (err) { failed++; console.log(`FAIL  ${name}\n      ${String(err.message).split('\n').slice(0, 6).join('\n      ')}`); if (process.env.BAIL) break; }
   }
   await s?.app.close().catch(() => {});
   await mock.stop();
-  console.log(`${tests.length - failed} of ${tests.length} passed`);
+  console.log(`${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

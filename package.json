@@ -10,7 +10,7 @@
     "start": "electron .",
     "test": "node --test test/unit.test.js",
     "test:app": "node test/app.test.js",
-    "package": "node scripts/package.js"
+    "package": "npm install --no-save --force --os=win32 --cpu=x64 koffi && node scripts/package.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

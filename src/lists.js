@@ -6,7 +6,7 @@ function buildLists(tasks, today) {
     .filter((t) => !t.done)
     .map((t) => ({ ...t, day: dayOf(t.due) }));
   const byDay = (a, b) =>
-    (a.day || '9999').localeCompare(b.day || '9999') || a.title.localeCompare(b.title);
+    (a.day || '9999').localeCompare(b.day || '9999') || a.title.localeCompare(b.title, undefined, { numeric: true });
 
   return {
     today: open

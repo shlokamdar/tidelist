@@ -4,6 +4,7 @@ const api = window.widget;
 const MAX_TODAY = 8.5 * 48;
 const MAX_DEADLINES = 5.5 * 48;
 let state = null;
+let errorTimer;
 let setupShown = false;
 let actionError = null; // a tick or undo that was not saved
 
@@ -73,15 +74,19 @@ function fill(list, rows) {
 
 async function act(promise) {
   actionError = null;
+  clearTimeout(errorTimer);
   const result = await promise.catch(() => ({ ok: false, message: 'Something went wrong.' }));
-  if (!result.ok) actionError = result.message;
+  if (!result.ok) {
+    actionError = result.message;
+    errorTimer = setTimeout(() => { actionError = null; render(); }, 10000);
+  }
   render();
 }
 
 function savedTime(ms) {
   const d = new Date(ms);
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
 }
 
 function renderStatus() {
@@ -146,6 +151,7 @@ function fit() {
   }
   t.style.maxHeight = `${Math.max(48, today)}px`;
   d.style.maxHeight = `${Math.max(48, deadlines)}px`;
+  t.classList.toggle('cut', natural[0] > today);
   [t.scrollTop, d.scrollTop] = scroll;
   api.height($('app').offsetHeight);
 }

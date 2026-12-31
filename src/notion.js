@@ -40,8 +40,8 @@ function errorFor(status, body) {
   if (status === 401) return new NotionError('auth', 'Notion did not accept this key.');
   if (status === 403) return new NotionError('access', 'This key is not allowed to do that. Check its capabilities in Notion.');
   if (status === 404) return new NotionError('access', 'The key works, but it cannot see your task list yet.');
-  if (status === 429 || status === 529) return new NotionError('busy', 'Notion is busy. Trying again soon.');
-  if (status >= 500) return new NotionError('server', 'Notion is having trouble. Trying again soon.');
+  if (status === 429 || status === 529) return new NotionError('busy', 'Notion is busy right now.');
+  if (status >= 500) return new NotionError('server', 'Notion is having trouble.');
   if (body?.code === 'validation_error') return new NotionError('schema', 'Notion rejected this. Check the list still has Task, Done, Due and Type.');
   return new NotionError('other', `Notion returned an error (${status}).`);
 }

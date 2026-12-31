@@ -27,6 +27,8 @@ let height = 300;
 let placed = null;       // where we last put the window ourselves
 let today = localDay();
 
+app.commandLine.appendSwitch('lang', 'en-GB'); // dates typed as dd/mm/yyyy
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -238,7 +240,8 @@ function keepAutoStart() {
 // ---------- messages from the page ----------
 
 function registerIpc() {
-  const trusted = (e) => e.senderFrame?.url === PAGE;
+  // Only our own window's main page may ask for anything.
+  const trusted = (e) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith('file:');
   const on = (name, fn) => ipcMain.on(name, (e, ...args) => { if (trusted(e)) fn(...args); });
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => {
     if (!trusted(e)) throw new Error('blocked');
