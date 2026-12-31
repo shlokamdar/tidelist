@@ -45,10 +45,28 @@
         <div><dt>Countdown</dt><dd>Days left to up to three dates.</dd></div>
         <div><dt>Quick note</dt><dd>A small note that saves as you type.</dd></div>
         <div><dt>This week</dt><dd>The next seven days, with what is due on each.</dd></div>
-        <div><dt>Clock and date</dt><dd>The time, 12-hour or 24-hour, and the date.</dd></div>
+        <div><dt>Clock and date</dt><dd>Your time and date, plus up to three other places.</dd></div>
         <div><dt>Focus timer</dt><dd>A stretch of work, then a break, with a message when the time is up.</dd></div>
       </dl>
-      <p>Change the order, colours, transparency, corners and text size of your cards, and see each change straight away.</p>
+      <p>Pick a theme or type any hex colour. Change the order, transparency, corners and text size, and see each change straight away.</p>
+    </section>
+
+    <section id="icons">
+      <h2>Make icons to match</h2>
+      <p>Pick a colour and get a prompt in the same palette. Paste it into an AI that makes images, and your folders will match your cards.</p>
+      <form class="maker">
+        <div class="pair">
+          <label>Card colour <input type="color" id="pick" value="#182534"></label>
+          <label>Hex <input type="text" id="hex" value="#182534" maxlength="7" spellcheck="false" autocomplete="off"></label>
+        </div>
+        <ul id="palette" aria-label="Palette"></ul>
+        <label class="wide">Theme <input type="text" id="idea" maxlength="80" placeholder="the sea" autocomplete="off"></label>
+        <label class="wide">Folders, with commas between them <input type="text" id="names" maxlength="400" placeholder="Documents, Projects, Music" autocomplete="off"></label>
+        <label class="tick"><input type="checkbox" id="tile"> Put each icon on a square in the card colour</label>
+        <textarea id="prompt" rows="15" readonly aria-label="Prompt"></textarea>
+        <div class="pair"><button type="button" id="copy">Copy prompt</button> <span id="copied" role="status"></span></div>
+      </form>
+      <p class="small">This runs in your browser and sends nothing. Windows folder icons need .ico files, so ask for those too, or convert the PNGs.</p>
     </section>
 
     <section>
@@ -73,6 +91,9 @@
     <p>Made by <a href="https://github.com/shlokamdar">shlokamdar</a></p>
     <p><a href="https://github.com/shlokamdar/tidelist">Source code</a> <a href="https://github.com/shlokamdar/tidelist/issues">Report a problem</a></p>
   </footer>
+  <script src="colour.js"></script>
+  <script src="icons.js"></script>
   <script src="theme.js"></script>
+  <script src="maker.js"></script>
 </body>
 </html>

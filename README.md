@@ -35,10 +35,12 @@ To change anything later, right-click the tray icon (near the clock, maybe behin
 | **Countdown** | Days left to up to 3 dates. |
 | **Quick note** | A small note that saves as you type. |
 | **This week** | The next seven days, with what is due on each. Click a task to edit it. |
-| **Clock and date** | The time, 12-hour or 24-hour, and the date. |
+| **Clock and date** | Your time and date, plus up to three other places. |
 | **Focus timer** | 15, 25 or 50 minutes of work, then a break. Windows shows a message when the time is up. |
 
 **To edit a task,** click its name. You can change the name, the date and whether it is a deadline, and add, tick or remove subtasks. Subtasks show under their task, where you can tick them. Click the count, such as 1/3, to fold them away or show them again.
+
+**Icon prompt** writes a prompt in your card colours, to paste into an AI that makes images, so your folder icons match. It is also on the website. For any colour, you can type its hex code.
 
 Under **Cards** you can reorder, rename, recolour or shrink each one, and change its options. Drag the widget by any card's title or empty edge.
 

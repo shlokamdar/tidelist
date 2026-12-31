@@ -165,10 +165,28 @@ function colours(name, value, pick, first) {
     return h('label.swatch', { title: text }, input, dot, h('span', {}, text));
   };
   const own = h('input', { type: 'color', value: value || state.look.colour, 'aria-label': 'Your own colour' });
-  own.oninput = () => pick(own.value);
+  const code = h('input.hex', { type: 'text', value: (value || state.look.colour).toUpperCase(), maxLength: 7, spellcheck: false, autocomplete: 'off', 'aria-label': 'Hex colour' });
+  const ownLabel = h(`label.swatch${custom ? '.chosen' : ''}`, { title: 'Your own colour' }, own, h('span', {}, 'Your own'));
+  const swatches = h('div.swatches', {}, first ? option(first, null) : null, ...THEMES.map(([text, c]) => option(text, c)), ownLabel);
+  own.oninput = () => { code.value = own.value.toUpperCase(); pick(own.value); };
   own.onchange = () => { pick(own.value); render(); };
-  return h('div.swatches', {}, first ? option(first, null) : null, ...THEMES.map(([text, c]) => option(text, c)),
-    h(`label.swatch${custom ? '.chosen' : ''}`, { title: 'Your own colour' }, own, h('span', {}, 'Your own')));
+  // Follows the typing without redrawing, so the next click is not lost.
+  const use = (c) => {
+    code.removeAttribute('aria-invalid');
+    own.value = c;
+    let known = false;
+    for (const radio of swatches.querySelectorAll('input[type="radio"]')) { radio.checked = radio.value.toLowerCase() === c; known ||= radio.checked; }
+    ownLabel.classList.toggle('chosen', !known);
+    pick(c);
+  };
+  code.oninput = () => { const c = window.colour.readHex(code.value); if (c && code.value.trim().length > 5) use(c); };
+  code.onchange = () => {
+    const c = window.colour.readHex(code.value);
+    if (!c) { code.setAttribute('aria-invalid', 'true'); return; }
+    code.value = c.toUpperCase();
+    use(c);
+  };
+  return h('div.colours', {}, swatches, h('label.hex-row', {}, h('span', {}, 'Hex'), code));
 }
 
 function lookControls() {
@@ -196,7 +214,7 @@ const previewRoot = h('div.board');
 const previewScale = h('div', {}, previewRoot);
 const previewBox = h('div.preview', { 'aria-hidden': 'true', inert: true }, previewScale);
 const preview = createBoard(previewRoot, {
-  api: previewApi,
+  api: previewApi, onScreen: false,
   onSize(width, height) { // small enough to see every card
     if (width) previewScale.style.zoom = Math.min(0.65, (previewBox.clientWidth - 32) / width, (previewBox.clientHeight - 32) / height);
   }
@@ -282,6 +300,7 @@ function cardOptions(card, meta) {
     ...Object.entries(meta.options).map(([name, option]) => {
       const set = (v) => { card.options[name] = v; saveCards(); };
       if (option.dates) return dates(card, option, name);
+      if (option.zones) return zones(card, option, name);
       if (option.toggle) return check(option.label, card.options[name], set);
       return segmented(`${id}-${name}`, option.label, option.choices, card.options[name], set);
     }),
@@ -289,6 +308,27 @@ function cardOptions(card, meta) {
     h('label.field', {}, h('span', {}, 'Title'), title),
     check('Hide the title', card.hideTitle, (v) => { card.hideTitle = v; saveCards(); }),
     h('fieldset.segmented', {}, h('legend', {}, 'Colour'), colours(`${id}-colour`, card.colour, (c) => { card.colour = c; saveCards(); }, 'Match theme')));
+}
+
+let cityList = null;
+function zones(card, option, name) {
+  cityList ||= CARDS.get('clock').cities();
+  const chosen = card.options[name].map((z) => ({ ...z }));
+  const value = (z) => `${z.name}|${z.zone}`;
+  return h('fieldset.dates', {}, h('legend', {}, option.label), ...Array.from({ length: option.zones }, (_, i) => {
+    const now = chosen[i];
+    const list = now && !cityList.some((c) => value(c) === value(now)) ? [now, ...cityList] : cityList;
+    const pick = h('select', { 'aria-label': `Place ${i + 1}`, 'data-zone': i }, h('option', { value: '' }, 'None'),
+      list.map((c) => h('option', { value: value(c) }, c.zone.includes('/') ? `${c.name} (${c.zone.split('/')[0]})` : c.name)));
+    pick.value = now ? value(now) : '';
+    pick.onchange = () => {
+      const [place, zone] = pick.value.split('|');
+      chosen[i] = zone ? { name: place, zone } : null;
+      card.options[name] = chosen.filter(Boolean);
+      saveCards();
+    };
+    return pick;
+  }));
 }
 
 let dragged = null;
@@ -326,10 +366,44 @@ function cardList(withOptions) {
 
 const cardsSection = () => [h('p.quiet', {}, 'Drag a card by its handle to change the order.'), cardList(true)];
 
+// ---------- icon prompt ----------
+
+const iconWish = { idea: '', names: '', tile: false };
+function iconsSection() {
+  const { colour, textColour } = state.look;
+  const palette = window.colour.palette(colour, textColour, 0);
+  const text = h('textarea', { id: 'icon-prompt', readOnly: true, rows: 14, 'aria-label': 'Prompt' });
+  const said = h('span.quiet', { role: 'status' });
+  const write = () => { text.value = window.icons.iconPrompt(palette, iconWish); said.textContent = ''; };
+  const field = (label, name, placeholder) => {
+    const input = h('input', { type: 'text', id: `icon-${name}`, value: iconWish[name], maxLength: 400, placeholder });
+    input.oninput = () => { iconWish[name] = input.value; write(); };
+    return h('label.field', {}, h('span', {}, label), input);
+  };
+  const copy = button('Copy prompt', async () => {
+    const result = await api.copyText(text.value).catch(() => ({ ok: false }));
+    said.textContent = result.ok ? 'Copied' : 'Not copied. Select the text and press Ctrl+C.';
+  }, 'primary', { id: 'copy-prompt' });
+  write();
+  return [h('div.icon-maker', {},
+    h('p.quiet', {}, 'Writes a prompt in your card colours. Paste it into an AI that makes images. Tidelist itself sends nothing.'),
+    h('div.chips', {}, ...[['Cards', palette.card], ['Outlines', palette.accent], ['Details', palette.muted], ['Highlights', palette.text]].map(([name, c]) => {
+      const dot = h('i');
+      dot.style.background = c;
+      return h('span', {}, dot, `${name} ${c.toUpperCase()}`);
+    })),
+    field('Theme', 'idea', 'the sea'),
+    field('Folders, with commas between them', 'names', 'Documents, Projects, Music'),
+    segmented('icon-tile', 'Background', [[false, 'Transparent'], [true, 'Card colour']], iconWish.tile, (v) => { iconWish.tile = v; write(); }),
+    text,
+    h('div.actions', {}, copy, said),
+    h('p.quiet', {}, 'Windows folder icons need .ico files, so ask for those too, or convert the PNGs.'))];
+}
+
 // ---------- pages ----------
 
 const WARNING = 'Tasks on this laptop do not sync. Export them before you uninstall Tidelist or change laptops.';
-const TABS = [['look', 'Look', lookSection], ['cards', 'Cards', cardsSection], ['data', 'Tasks and data', dataSection]];
+const TABS = [['look', 'Look', lookSection], ['cards', 'Cards', cardsSection], ['icons', 'Icon prompt', iconsSection], ['data', 'Tasks and data', dataSection]];
 const STEPS = [
   ['Where should your tasks be saved?', () => [...storageSection(), h('p.quiet', {}, `${WARNING} You can change this later.`)]],
   ['Which cards do you want?', () => [h('p.quiet', {}, 'You can change these, and their options, at any time.'), cardList(false)]],

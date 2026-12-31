@@ -161,6 +161,13 @@
 .compact #clock-time { font-size: 42px; line-height: 46px; }
 #clock.compact .body { padding-bottom: 14px; }
 
+#clock-zones { list-style: none; margin: 14px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); }
+#clock-zones li { display: flex; align-items: center; gap: 12px; height: 34px; }
+.compact #clock-zones li { height: 28px; }
+.zone-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gap { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.zone-time { min-width: 74px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 #timer-time { font-size: 30px; line-height: 36px; font-weight: 300; font-variant-numeric: tabular-nums; }
 .compact #timer-time { font-size: 24px; line-height: 28px; }
 #timer-ring { stroke-width: 2.5; }

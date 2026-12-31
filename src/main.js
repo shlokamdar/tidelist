@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, dialog, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, clipboard, dialog, ipcMain, net, powerMonitor, safeStorage, screen, session, shell, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -427,6 +427,11 @@ function registerIpc() {
     pushMedia();
   });
 
+  handle('copy-text', (text) => { // only ever written, never read
+    if (typeof text !== 'string' || text.length > 5000) return { ok: false };
+    clipboard.writeText(text);
+    return { ok: true };
+  });
   handle('connect', connect);
   handle('add-task', (title) => (model() ? model().addTask(title) : off));
   handle('add-deadline', (title, date) => (model() ? model().addDeadline(title, date) : off));

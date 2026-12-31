@@ -362,7 +362,7 @@ const fits = async () => {
   const w = await s.app.evaluate(({ BrowserWindow, screen }) => { const b = BrowserWindow.getAllWindows().find((x) => x.getTitle() === 'Tidelist cards').getBounds(); return { b, a: screen.getDisplayMatching(b).workArea }; });
   assert.ok(w.b.x >= w.a.x && w.b.y >= w.a.y && w.b.x + w.b.width <= w.a.x + w.a.width && w.b.y + w.b.height <= w.a.y + w.a.height, JSON.stringify(w));
   const inside = await s.page.evaluate(() => [...document.querySelectorAll('.card:not([hidden])')].every((c) => { const r = c.getBoundingClientRect(); return r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }));
-  assert.ok(inside, 'every card is inside the window');
+  assert.ok(inside, `every card is inside the window ${JSON.stringify([w, await s.page.evaluate(() => [innerWidth, innerHeight, document.getElementById('app').style.cssText, ...[...document.querySelectorAll('.card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [c.id, r.left, r.top, r.right, r.bottom].map((v) => (v.toFixed ? Math.round(v) : v)).join(' '); })])])}`);
   const overlap = await s.page.evaluate(() => { const b = [...document.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect()); return b.some((x, i) => b.some((y, k) => k > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)); });
   assert.ok(!overlap, 'cards do not overlap');
 };
@@ -723,6 +723,33 @@ test('look changes show instantly and survive a restart', async () => {
   assert.ok(b.x > 1000, 'back on the right');
 });
 
+test('hex colour, and the icon prompt that follows it', async () => {
+  const p = s.panel;
+  await p.fill('.hex', '#3A1');
+  await p.press('.hex', 'Enter');
+  await until(async () => (await css('today', '--card')) === '#33aa11', 'short form');
+  await p.fill('.hex', '203040');
+  await until(async () => (await css('today', '--card')) === '#203040', 'as typed');
+  assert.ok(await p.evaluate(() => document.querySelector('.swatch.chosen') && !document.querySelector('.swatches :checked')));
+  await p.fill('.hex', 'nope');
+  await p.press('.hex', 'Enter');
+  assert.equal(await p.getAttribute('.hex', 'aria-invalid'), 'true');
+  assert.equal(await css('today', '--card'), '#203040');
+  await shot(p, '47-hex');
+  await p.click('#tab-icons');
+  await p.fill('#icon-names', 'Documents, Music');
+  const text = await p.inputValue('#icon-prompt');
+  assert.ok(text.includes('#203040') && text.includes('2. Music'));
+  await p.click('#copy-prompt');
+  await until(async () => (await p.textContent('.icon-maker [role="status"]')) === 'Copied', 'copied');
+  assert.equal((await s.app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll('\r', ''), text);
+  await shot(p, '48-icons');
+  await p.click('#tab-look');
+  await p.click('.swatch[title="Deep sea"]');
+  await until(async () => (await css('today', '--card')) === '#182534', 'back');
+  assert.equal(await p.inputValue('.hex'), '#182534');
+});
+
 test('two columns', async () => {
   await pick(s.panel, 'columns', '2');
   await until(async () => (await cardsWindow()).width === 768, 'wider');
@@ -763,6 +790,14 @@ test('this week, clock and focus timer; three and four columns', async () => {
   }
   assert.equal(await s.page.locator('#week-list .day:not(:empty)').count(), 7);
   assert.match(await s.page.textContent('#clock-time'), /^\d{1,2}:\d\d$/);
+  await p.click('[data-card="clock"] .link');
+  await p.selectOption('[data-zone="0"]', 'Melbourne|Australia/Melbourne');
+  await p.selectOption('[data-zone="1"]', 'New York|America/New_York');
+  await until(async () => (await s.page.locator('#clock-zones li').count()) === 2, 'other places');
+  assert.deepEqual(await s.page.locator('.zone-name').allTextContents(), ['Melbourne', 'New York']);
+  assert.match(await s.page.locator('.gap').first().textContent(), /\+[45]:30 h$/); // from India, winter or summer
+  await shot(p, '49-zones');
+  await p.click('[data-card="clock"] .link');
   assert.equal(await s.page.textContent('#timer-time'), '25:00');
   await s.page.click('#timer-toggle');
   await until(async () => /^24:5\d$/.test(await s.page.textContent('#timer-time')), 'counting down');
@@ -907,7 +942,7 @@ test('first launch: three steps with a live preview, then the widget appears', a
 
 test('"Open Tidelist" reopens Look, Cards, Tasks and data', async () => {
   const p = await openPanel();
-  assert.deepEqual(await p.locator('#tabs button').allTextContents(), ['Look', 'Cards', 'Tasks and data']);
+  assert.deepEqual(await p.locator('#tabs button').allTextContents(), ['Look', 'Cards', 'Icon prompt', 'Tasks and data']);
   await p.click('#tab-data');
   assert.ok(/before you uninstall/.test(await p.textContent('#content')));
   await s.app.close();

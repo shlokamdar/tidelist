@@ -23,7 +23,8 @@ function svg(tag, attributes = {}, ...children) {
   return node;
 }
 
-function createBoard(root, { api, onSize = () => {} }) {
+// onScreen: false for the preview, which is scaled down as a whole.
+function createBoard(root, { api, onSize = () => {}, onScreen = true }) {
   const WIDTH = 372;
   const SIDE_GAP = 24;
   const TEXT = { small: 0.875, medium: 1, large: 1.15 };
@@ -208,7 +209,10 @@ function createBoard(root, { api, onSize = () => {} }) {
     root.style.width = `${across}px`;
     root.style.height = `${bottom}px`;
     root.style.zoom = zoom * shrink;
-    onSize(across * zoom * shrink, bottom * zoom * shrink);
+    // Zoomed text can come out a pixel or two taller than measured, so go by what is drawn.
+    const top = root.getBoundingClientRect().top;
+    const drawn = Math.max(...cards.map((c) => c.el.getBoundingClientRect().bottom - top));
+    onSize(across * zoom * shrink, onScreen ? Math.max(bottom * zoom * shrink, drawn) : bottom * zoom * shrink);
   }
 
   return { render, layout };

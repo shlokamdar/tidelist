@@ -19,12 +19,12 @@ h1 { font-size: clamp(38px, 4.4vw, 60px); line-height: 1.08; font-weight: 600; l
 .show img { display: block; width: 100%; height: auto; }
 fieldset { border: 0; padding: 0; margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 15px; color: var(--muted); }
 legend { padding: 0; margin-bottom: 10px; color: var(--text); }
-label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; position: relative; }
-label:hover, label:has(:checked) { color: var(--text); }
-label input { position: absolute; opacity: 0; }
-label span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #FFFFFF50; }
-label :checked + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-label :focus-visible + span { outline: 2px solid var(--text); outline-offset: 4px; }
+fieldset label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; position: relative; }
+fieldset label:hover, fieldset label:has(:checked) { color: var(--text); }
+fieldset label input { position: absolute; opacity: 0; }
+fieldset label span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #FFFFFF50; }
+fieldset label :checked + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+fieldset label :focus-visible + span { outline: 2px solid var(--text); outline-offset: 4px; }
 .sea { background: #182534; } .charcoal { background: #25282E; } .sage { background: #DDE7DA; }
 .sand { background: #F3E9DB; } .blush { background: #F5DEE3; } .lavender { background: #DFDCF3; }
 
@@ -44,6 +44,24 @@ li { padding: 0 0 14px 6px; }
 li::marker { color: var(--accent); }
 code { font: .92em Consolas, monospace; background: var(--card); padding: 2px 7px; border-radius: 6px; }
 .note { margin-top: 8px; padding: 14px 18px; background: var(--card); border-radius: 14px; }
+
+.maker { display: grid; gap: 18px; margin: 10px 0 4px; font-size: 16px; }
+.maker .pair { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.maker label { color: var(--muted); }
+.maker .pair label { display: flex; align-items: center; gap: 10px; }
+.maker .wide { display: grid; gap: 6px; }
+.maker .tick { display: flex; align-items: center; gap: 10px; }
+.maker :is(input[type="text"], textarea) { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; width: 100%; min-width: 0; }
+.maker textarea { font-size: 15px; line-height: 1.5; resize: vertical; }
+.maker #hex { width: 8.5em; font-family: Consolas, monospace; }
+.maker #hex[aria-invalid="true"] { border-color: #EE9C8F; }
+.maker input[type="color"] { width: 48px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; }
+.maker input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.maker button { font: inherit; font-weight: 600; padding: 11px 24px; border: 0; border-radius: 12px; background: var(--accent); color: #101820; cursor: pointer; }
+.maker button:hover { background: #B7D0F3; }
+#palette { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; }
+#palette li { display: flex; align-items: center; gap: 8px; padding: 0; }
+#palette i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #FFFFFF50; }
 
 footer { max-width: 1040px; margin: 0 auto; padding: 28px 5vw 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; font-size: 15px; color: var(--muted); }
 footer a + a { margin-left: 20px; }

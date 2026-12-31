@@ -425,3 +425,41 @@ test('focus timer: start, pause, go on, break by itself, then ready again', (t) 
   timer.press('nonsense');
   assert.equal(timer.view().running, false);
 });
+
+test('other places: right time, day and difference, including half hours and summer time', () => {
+  const { zoneText, cities, isZone } = require('../src/cards/clock');
+  // Worked out from this computer's own zone, so it holds wherever the test runs.
+  const gapTo = (now, minutes) => minutes + now.getTimezoneOffset();
+  const name = (m) => (m ? `${m < 0 ? '−' : '+'}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? `:${String(Math.abs(m) % 60).padStart(2, '0')}` : ''} h` : 'Same time');
+  const january = new Date('2027-01-05T20:10:00Z');
+  const july = new Date('2027-07-05T20:10:00Z');
+  for (const [now, zone, minutes, time] of [[january, 'Asia/Kolkata', 330, '01:40'], [january, 'Australia/Melbourne', 660, '07:10'], [july, 'Australia/Melbourne', 600, '06:10'], [january, 'America/New_York', -300, '15:10'], [july, 'America/New_York', -240, '16:10']]) {
+    const there = zoneText(now, zone, '24');
+    assert.equal(there.time, time);
+    assert.ok(there.gap.endsWith(name(gapTo(now, minutes))), `${zone}: ${there.gap}`);
+  }
+  assert.equal(zoneText(january, 'Asia/Kolkata', '12').time, '1:40 am');
+  const names = cities().map((c) => c.name);
+  for (const n of ['Mumbai', 'Kolkata', 'Melbourne', 'New York', 'San Francisco', 'Kathmandu', 'UTC']) assert.ok(names.includes(n), n);
+  assert.equal(new Set(cities().map((c) => `${c.name}|${c.zone}`)).size, cities().length);
+  assert.ok(cities().every((c) => isZone(c.zone)));
+  assert.ok(!isZone('Mars/Base') && !isZone(null));
+  const saved = require('../src/settings').cleanCards([{ id: 'clock', options: { zones: [{ name: 'X', zone: 'Mars/Base' }, { name: 'Melbourne', zone: 'Australia/Melbourne' }] } }])[0];
+  assert.deepEqual(saved.options.zones, [{ name: 'Melbourne', zone: 'Australia/Melbourne' }]);
+});
+
+test('hex colours are read with or without #, and nothing else is', () => {
+  const { readHex } = require('../src/colour');
+  assert.equal(readHex(' 9CBDEB '), '#9cbdeb');
+  assert.equal(readHex('#abc'), '#aabbcc');
+  for (const bad of ['', '#12', '#12345', 'red', '#12345g', 'url(x)']) assert.equal(readHex(bad), null);
+});
+
+test('icon prompt uses the palette, the folders and the background; the website has the same code', () => {
+  const { iconPrompt } = require('../src/icons');
+  const { palette } = require('../src/colour');
+  const text = iconPrompt(palette('#182534', 'auto', 0), { idea: 'sea animals', names: 'Documents, , Music' });
+  for (const part of ['set of 2 icons', 'Theme: sea animals', '1. Documents\n2. Music', '#9CBDEB', '#A6B4C5', '#ECEEF1', '#182534', 'fully transparent']) assert.ok(text.includes(part), part);
+  assert.ok(iconPrompt(palette('#F3E9DB', 'auto', 0), { tile: true }).includes('rounded square in #F3E9DB'));
+  for (const f of ['colour.js', 'icons.js']) assert.equal(fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), fs.readFileSync(path.join(__dirname, '../src', f), 'utf8'), `copy src/${f} to docs/`);
+});

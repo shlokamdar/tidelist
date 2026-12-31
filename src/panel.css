@@ -73,6 +73,19 @@ legend, .field > span, .slider > span { font-size: 14px; color: var(--muted); pa
 .swatch :checked + i, .swatch.chosen input { outline: 2px solid var(--accent); outline-offset: 3px; }
 .swatch :focus-visible + i { outline: 2px solid var(--text); outline-offset: 3px; }
 
+.colours { display: grid; gap: 14px; }
+.hex-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+input.hex { width: 108px; color: var(--text); font-family: Consolas, monospace; }
+input.hex[aria-invalid="true"] { border-color: var(--coral); }
+
+.icon-maker { display: grid; gap: 18px; max-width: 620px; }
+.icon-maker .field { display: grid; gap: 6px; }
+.icon-maker .actions { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 14px; }
+.chips span { display: flex; align-items: center; gap: 8px; }
+.chips i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #FFFFFF40; }
+textarea { font: 14px/21px "Segoe UI", system-ui, sans-serif; color: var(--text); width: 100%; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; resize: vertical; user-select: text; }
+
 .preview { height: 520px; overflow: hidden; border-radius: 16px; display: grid; place-content: center; position: sticky; top: 0; background: linear-gradient(160deg, #0A1420 0 48%, #C9D3DC 52% 100%); }
 
 .cards { list-style: none; padding: 0; margin-top: 14px; max-width: 620px; display: grid; gap: 8px; }
@@ -85,6 +98,7 @@ legend, .field > span, .slider > span { font-size: 14px; color: var(--muted); pa
 .options { display: grid; gap: 18px; padding: 8px 18px 20px 50px; }
 .options .field { display: grid; gap: 6px; justify-items: start; }
 .dates { display: grid; gap: 8px; }
+.dates select { max-width: 320px; }
 .dates legend { margin-bottom: 6px; }
 .date-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto auto; gap: 10px; align-items: center; font-size: 14px; }
 .date-row .check { gap: 6px; }

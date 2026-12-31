@@ -1,4 +1,5 @@
 // Works out readable colours for a card. Used by the widget and the settings window.
+// docs/colour.js is a copy of this file, for the website.
 {
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const hex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -41,6 +42,13 @@
     return result;
   }
 
-  const colour = { palette, contrast };
+  // What someone typed, such as 9CBDEB or #abc, as #9cbdeb. Null if it is not a colour.
+  function readHex(text) {
+    const [, digits] = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(text).trim()) || [];
+    if (!digits) return null;
+    return `#${digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits}`.toLowerCase();
+  }
+
+  const colour = { palette, contrast, readHex };
   if (typeof module === 'object') module.exports = colour; else window.colour = colour;
 }

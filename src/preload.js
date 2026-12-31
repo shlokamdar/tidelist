@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('widget', {
   menu: () => ipcRenderer.send('menu'),
   addTask: (title) => ipcRenderer.invoke('add-task', title),
   addDeadline: (title, date) => ipcRenderer.invoke('add-deadline', title, date),
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
   fold: (key) => ipcRenderer.send('fold', key),
   tick: (id) => ipcRenderer.invoke('tick', id),
   editTask: (id, change) => ipcRenderer.invoke('edit-task', id, change),

@@ -31,6 +31,12 @@ function cleanLook(raw) {
 function cleanOption(option, value) {
   if (option.choices) return oneOf(value, option.choices.map(([v]) => v), option.value);
   if (option.toggle) return typeof value === 'boolean' ? value : option.value;
+  if (option.zones) {
+    return (Array.isArray(value) ? value : [])
+      .filter((x) => typeof x?.name === 'string' && x.name.trim() && CARDS.get('clock').isZone(x.zone))
+      .slice(0, option.zones)
+      .map((x) => ({ name: x.name.trim().slice(0, 60), zone: x.zone }));
+  }
   if (option.dates) {
     return (Array.isArray(value) ? value : [])
       .filter((x) => typeof x?.name === 'string' && x.name.trim() && isRealDay(String(x.date)))
