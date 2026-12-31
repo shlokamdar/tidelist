@@ -4,22 +4,21 @@
 - [x] Stage 1: save tasks on the laptop, backups, export, import, switching with Notion
 - [x] Stage 2: card system and look
 - [x] Stage 3: the cards (Today, Deadlines, Moon, Now playing, Countdown, Quick note)
-- [ ] Stage 4: start screen and "Open Tidelist" window
+- [x] Stage 4: start screen and "Open Tidelist" window
 - [ ] Safe to share: check code and history for private details
 - [ ] Final test, package, and the Windows checks below
 
 ## Windows checks still to do
-The app was built on a Linux cloud machine, so these have **not** been seen working:
-1. The `.exe` starts and shows "Connect Notion" at the top right.
-2. It stays behind other windows, also after you click it, and is not in the taskbar or Alt+Tab.
-3. **Win+D: not confirmed.** The app makes the Windows desktop the owner of its window, which should keep it visible. If it does disappear, tray > Show brings it back.
-4. After a restart of the PC it opens by itself, still connected.
-5. Dragging works by the headings, and the position is right at your display scaling.
-6. Right-click on the tray icon shows the menu.
-7. The deadline date field shows day/month/year.
-8. The list refreshes after sleep. The wake signal was only simulated.
-
-9. Music in Brave: play, pause, skip, close the tab, a site with no art, and restart. The helper that reads Windows' media session was compiled and checked against Microsoft's definitions, but has **never been run**. Tests used a stand-in for it.
+The app was built on a Linux cloud machine, so these have **not** been seen working on Windows. Quit the version you use now, then test with a separate data folder: `Tidelist.exe --user-data-dir=C:\TidelistTest`
+1. The `.exe` starts and shows the three-step start screen.
+2. The cards stay behind other windows, also after a click, and are not in the taskbar or Alt+Tab.
+3. **Win+D: not confirmed.** The app makes the Windows desktop the owner of its window, which should keep it visible. If it disappears, tray > Show brings it back.
+4. At 100% transparency, boxes and buttons still react to clicks.
+5. Now playing with music in Brave: play, pause, skip, close the tab, a site with no art. The helper that reads Windows' media session was compiled but has **never been run**; tests used a stand-in.
+6. Export, Import and Restore open normal Windows dialogs.
+7. Position and size are right at your display scaling, with one and two columns.
+8. Then without the switch: your version 1 setup opens still connected to Notion.
+9. After a restart of the PC it opens by itself, and the list refreshes after sleep.
 
 ## What was blocked
 - **Starting the `.exe`:** the Wine version available here crashed three times. Running a different copy was blocked by a safety check. Instead, the packaged code was started with Linux Electron, and the contents of the Windows folder were checked.
@@ -34,6 +33,11 @@ The app was built on a Linux cloud machine, so these have **not** been seen work
 - `koffi` is the only runtime dependency. Electron cannot place a window behind others, so it is used to call Windows for that.
 - If Notion times out while saving, the app says "Not saved" and keeps your text. In rare cases Notion did save it, so check before pressing Enter again.
 - Music: no npm package was a good fit (no controls, or a large closed binary from one author with few users). `helper/` is about 170 lines of Rust on Microsoft's own `windows` library. It talks to the app over a private pipe and has no network or file code.
-- After the tab closes or music pauses, the last song stays with its buttons greyed for the rest of the 5 minutes, then the moon shows.
+- After the tab closes or music pauses, the last song stays for the rest of 5 minutes, then the card says "Nothing playing" or hides.
 - The moon is worked out for right now, not for a fixed hour tonight. A quarter's name (such as "Last quarter") is used within 12 hours of the exact moment.
-- `Area` is not set for tasks added from the widget.
+- `Area` is not set for tasks added from the widget, but it is kept when tasks are copied, exported or imported.
+- People who already used version 1 keep Notion, their old data folder (`Notion Desk Widget`), and music and moon as two cards. The music card hides when nothing plays, like before.
+- Backups are the list as it was at the start of each day. Restoring first saves the current list, so it can be undone.
+- "Fully transparent" cards keep 1% of their colour, because Windows can let clicks fall through completely clear pixels.
+- If the cards are too tall for the screen, the gaps shrink first, then the lists, then a second column is used, then everything gets smaller.
+- The cards share one window, so the empty gaps between them may block clicks on desktop icons.

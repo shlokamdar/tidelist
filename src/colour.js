@@ -28,7 +28,7 @@
     const result = {
       card: bg, text,
       muted: reach(mix(text, bg, clear ? 0.12 : 0.3)),
-      line: mix(text, bg, clear ? 0.55 : 0.84),
+      line: clear ? `${text}55` : mix(text, bg, 0.84), // see-through lines get a fainter outline too
       accent: reach(light ? '#9CBDEB' : '#2B5C9E'),
       coral: reach(light ? '#EE9C8F' : '#A93A28'),
       // An outline in the opposite tone, for see-through cards and hard-to-read choices.

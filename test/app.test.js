@@ -1,5 +1,5 @@
 // End-to-end test: the real app, a mock Notion, sample tasks. Needs Playwright.
-// `node test/app.test.js 1` and `... 2` (up to 5) run one part each, which can go side by side.
+// `node test/app.test.js 1` and `... 2` (up to 6) run one part each, which can go side by side.
 process.env.TZ = 'Asia/Kolkata';
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -803,6 +803,68 @@ test('all cards off: no window, nothing running, and the settings bring them bac
   const p = await openPanel('cards');
   await p.click('[data-card="moon"] .card-row input');
   await until(async () => (await cardsWindow()).visible, 'back');
+  await s.app.close();
+});
+
+test('at 100% transparency everything can still be clicked', async () => {
+  mock.tasks = sample();
+  edit((f) => { f.look = { transparency: 100 }; f.cards = f.cards.map((c) => ({ ...c, on: ['today', 'deadlines'].includes(c.id) })); });
+  s = await launch();
+  await until(async () => (await names(s.page)).length === 3, 'list');
+  assert.equal(await css('today', '--alpha'), '0.01');
+  await s.page.click('#today-list .box >> nth=0');
+  await until(async () => (await s.page.locator('.ticked').count()) === 1, 'ticked');
+  await s.page.click('#deadline-open');
+  assert.ok(await visible('deadline-title'));
+  await s.app.close();
+});
+
+half = 6;
+test('first launch: three steps with a live preview, then the widget appears', async () => {
+  s = await launchBare();
+  await until(() => s.panel, 'start window');
+  const p = s.panel;
+  assert.equal(await p.textContent('#step'), 'Step 1 of 3');
+  assert.ok(await p.isChecked('input[value="laptop"]'));
+  assert.ok(/do not sync/.test(await p.textContent('#content')));
+  await p.click('#continue');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#card-list li')].map((l) => [l.dataset.card, l.querySelector('input').checked])),
+    [['today', true], ['deadlines', true], ['moon', true], ['playing', false], ['countdown', false], ['note', false]]);
+  await p.click('[data-card="countdown"] input');
+  await p.click('[data-card="moon"] input');
+  await shot(p, '50-step-cards');
+  await p.click('#continue');
+  const preview = () => p.evaluate(() => [...document.querySelectorAll('.preview .card')].map((c) => [c.id, c.style.getPropertyValue('--card')]));
+  await until(async () => (await preview()).length === 3, 'preview');
+  await pick(p, 'theme', '#DFDCF3');
+  await until(async () => (await preview()).every(([, c]) => c === '#dfdcf3'), 'preview follows');
+  await pick(p, 'columns', '2');
+  await sleep(300);
+  assert.ok(await p.evaluate(() => { const b = document.querySelector('.preview').getBoundingClientRect(); return [...document.querySelectorAll('.preview .card')].every((c) => { const r = c.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom; }); }), 'preview fits');
+  await shot(p, '51-step-look');
+  await p.click('#back');
+  assert.ok(await p.isChecked('[data-card="countdown"] input'));
+  await p.click('#continue');
+  await p.uncheck('#autostart');
+  assert.equal(await p.textContent('#continue'), 'Put it on my desktop');
+  await p.click('#continue');
+  await until(async () => { s.page = s.app.windows().find((w) => /index\.html/.test(w.url())); return !!s.page; }, 'widget');
+  await until(async () => (await order()).length === 3, 'cards');
+  assert.deepEqual(await order(), ['today', 'deadlines', 'countdown']);
+  assert.equal(await css('today', '--card'), '#dfdcf3');
+  assert.equal(mock.log.length, 0, 'nothing was sent anywhere');
+  const f = settingsFile();
+  assert.deepEqual([f.setupDone, f.storage, f.autoStart], [true, 'laptop', false]);
+  await s.page.fill('#task-title', 'First task');
+  await s.page.press('#task-title', 'Enter');
+  await until(async () => (await names(s.page))[0] === 'First task', 'task');
+});
+
+test('"Open Tidelist" reopens Look, Cards, Tasks and data', async () => {
+  const p = await openPanel();
+  assert.deepEqual(await p.locator('#tabs button').allTextContents(), ['Look', 'Cards', 'Tasks and data']);
+  await p.click('#tab-data');
+  assert.ok(/before you uninstall/.test(await p.textContent('#content')));
   await s.app.close();
 });
 
