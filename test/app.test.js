@@ -10,7 +10,8 @@ const { localDay } = require('../src/dates');
 
 const root = path.join(__dirname, '..');
 const out = path.join(root, 'test-output');
-const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
+let clock = null; // the day the app is told it is, where a test sets one
+const day = (n) => { const d = clock ? new Date(clock) : new Date(); d.setDate(d.getDate() + n); return localDay(d); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let mock;
 let data;
@@ -369,10 +370,13 @@ const fits = async () => {
 
 test('connect (part 3)', connect);
 
+const withLater = () => [...sample(), ...[30, 40, 50].map((n) => mock.page({ id: `more${n}`, title: `Later deadline ${n}`, due: day(n), type: 'Deadline' }))];
 test('new users get Today, Deadlines and Moon; nothing runs for the cards that are off', async () => {
-  mock.tasks = [...sample(), ...[30, 40, 50].map((n) => mock.page({ id: `more${n}`, title: `Later deadline ${n}`, due: day(n), type: 'Deadline' }))];
-  s = await launch({ TEST_NOW: '2026-12-31T19:00:00+05:30' });
+  clock = '2026-12-31T19:00:00+05:30';
+  mock.tasks = withLater();
+  s = await launch({ TEST_NOW: clock });
   await until(async () => (await names(s.page)).length === 3, 'list');
+  clock = null;
   assert.deepEqual(await order(), ['today', 'deadlines', 'moon']);
   assert.equal(await s.app.evaluate(() => globalThis.t.helpers), 0);
 });
@@ -391,6 +395,7 @@ test('moon: 42% lit and waning on 31 Dec 2026; southern view; moon only', async 
 });
 
 test('at most 4 deadlines and the chosen number of tasks show before scrolling', async () => {
+  mock.tasks = withLater(); // back to the real date
   mock.tasks.push(...[1, 2, 3, 4].map((n) => mock.page({ id: `t${n}`, title: `Extra ${n}`, due: day(0) })));
   setCard('today', { options: { rows: 3 } });
   s = await launch();
